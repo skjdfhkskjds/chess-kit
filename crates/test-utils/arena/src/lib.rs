@@ -8,7 +8,8 @@ use chess_kit_position::{
     PositionView, Setup,
 };
 use chess_kit_primitives::{
-    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, Side, Sides, Square, White,
+    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, SearchDepth, Side, Sides, Square,
+    White,
 };
 
 pub use game::EnginePlayer;
@@ -38,7 +39,7 @@ pub struct ScheduledGame {
     pub opening_index: usize,
     pub opening: Opening,
     pub candidate_white: bool,
-    pub depth: chess_kit_primitives::SearchDepth,
+    pub depth: SearchDepth,
 }
 
 /// `OpeningSchedule` validates disjoint suites and returns complete pairs.
@@ -59,7 +60,7 @@ pub trait OpeningSchedule {
         reserved: &[Opening],
         games: usize,
         seed: u64,
-        depth: chess_kit_primitives::SearchDepth,
+        depth: SearchDepth,
     ) -> Result<Vec<ScheduledGame>, String>;
 }
 
@@ -89,8 +90,8 @@ pub trait Player {
     fn choose(
         &mut self,
         fen: &str,
-        history: &[chess_kit_primitives::Move],
-        depth: chess_kit_primitives::SearchDepth,
+        history: &[Move],
+        depth: SearchDepth,
     ) -> Result<PlayerReply, String>;
 }
 
