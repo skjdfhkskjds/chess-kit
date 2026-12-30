@@ -1,0 +1,350 @@
+//! Authoritative game adjudication for local engine experiments.
+use chess_kit_attack_table::DefaultAttackTable;
+use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
+use chess_kit_position::{
+    DefaultPosition, Fen, PositionAttacks, PositionHistory, PositionMoves, PositionSnapshot,
+    PositionView, Setup,
+};
+use chess_kit_primitives::{
+    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, Side, Sides, Square, White,
+};
+
+/// `Termination` records a reached game result. Claims are automatic match policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Termination {
+    Checkmate,
+    Stalemate,
+    Repetition,
+    FiftyMoveRule,
+    DeadMaterial,
+}
+
+/// `GameReferee` owns legal play and automatic match adjudication.
+///
+/// @trait
+pub trait GameReferee {
+    /// `legal_moves` produces canonical move encodings.
+    ///
+    /// @return: legal moves for the side to move
+    fn legal_moves(&self) -> MoveList;
+
+    /// `play` applies a canonical legal move to a live game.
+    ///
+    /// @param: requested - move including special move flags
+    /// @return: error without mutation for terminal, illegal or over-limit play
+    /// @side-effects: advances the board and appends the move on success
+    fn play(&mut self, requested: Move) -> Result<(), String>;
+
+    /// `moves` exposes the history since the starting position.
+    ///
+    /// @return: validated opening prefix followed by played moves
+    fn moves(&self) -> &[Move];
+
+    /// `termination` checks mate and stalemate before automatic draw claims.
+    ///
+    /// @return: reason for the result, or None while play may continue
+    fn termination(&self) -> Option<Termination>;
+}
+
+/// `Referee` validates moves and retains the opening's repetition history.
+/// A bare FEN establishes the beginning of known repetition history.
+pub struct Referee {
+    position: DefaultPosition<DefaultAttackTable>,
+    moves: Vec<Move>,
+    identities: Vec<(PositionSnapshot, Castling, Option<Square>)>,
+}
+impl Referee {
+    /// `from_fen` validates the root and every opening move before accepting it.
+    pub fn from_fen(fen: &str, opening: &[Move]) -> Result<Self, String> {
+        let fen = Fen::try_from(fen).map_err(|e| e.to_string())?;
+        let setup = Setup::from(fen);
+        if setup.fullmoves() > u32::MAX - 10_000 {
+            return Err("fullmove counter would overflow during play".into());
+        }
+        // The FEN parser checks the target rank but cannot infer a legal double push.
+        if let Some(target) = setup.en_passant() {
+            let i = target.idx();
+            let (rank, pawn, origin, side) = match setup.side_to_move() {
+                Sides::White => (5, i - 8, i + 8, Sides::Black),
+                Sides::Black => (2, i + 8, i - 8, Sides::White),
+            };
+            if target.rank().idx() != rank
+                || setup.halfmoves() != 0
+                || setup.pieces()[i].is_some()
+                || setup.pieces()[origin].is_some()
+                || setup.pieces()[pawn] != Some((side, Pieces::Pawn))
+            {
+                return Err("inconsistent en passant target".into());
+            }
+        }
+        let mut referee = Self {
+            position: DefaultPosition::from(setup),
+            moves: Vec::new(),
+            identities: Vec::new(),
+        };
+        let board = &referee.position;
+        let illegal_check =
+            match board.turn() {
+                Sides::White => board
+                    .is_attacked::<Black>(board.king_square::<Black>(), board.total_occupancy()),
+                Sides::Black => board
+                    .is_attacked::<White>(board.king_square::<White>(), board.total_occupancy()),
+            };
+        if illegal_check
+            || !referee.valid_material::<White>(Square::E1, Square::A1, Square::H1)
+            || !referee.valid_material::<Black>(Square::E8, Square::A8, Square::H8)
+        {
+            return Err("illegal starting position".into());
+        }
+        referee.identities.push(referee.identity());
+        for &mv in opening {
+            referee.play(mv)?;
+        }
+        Ok(referee)
+    }
+    fn valid_material<S: Side>(&self, king: Square, queen_rook: Square, king_rook: Square) -> bool {
+        let p = &self.position;
+        let pawns = p.get_piece::<S>(Pieces::Pawn);
+        let rooks = p.get_piece::<S>(Pieces::Rook);
+        let rights = p.castling();
+        p.occupancy::<S>().count_ones() <= 16
+            && pawns.count_ones() <= 8
+            && !pawns.into_iter().any(|sq| matches!(sq.rank().idx(), 0 | 7))
+            && (!rights.can_castle::<S>() || p.king_square::<S>() == king)
+            && (!rights.kingside::<S>() || (rooks & Bitboard::square(king_rook)).not_empty())
+            && (!rights.queenside::<S>() || (rooks & Bitboard::square(queen_rook)).not_empty())
+    }
+
+    fn identity(&self) -> (PositionSnapshot, Castling, Option<Square>) {
+        let ep = self.position.en_passant().is_some()
+            && self
+                .legal_moves()
+                .as_slice()
+                .iter()
+                .any(|mv| matches!(mv.type_of(), MoveType::EnPassant));
+        (
+            PositionSnapshot::from(&self.position),
+            self.position.castling(),
+            self.position.en_passant().filter(|_| ep),
+        )
+    }
+}
+
+impl GameReferee for Referee {
+    /// @impl: GameReferee::legal_moves
+    fn legal_moves(&self) -> MoveList {
+        let mut moves = MoveList::new();
+        DefaultMoveGenerator::<DefaultAttackTable>::new()
+            .generate_legal_moves(&self.position, &mut moves);
+        moves
+    }
+    /// @impl: GameReferee::play
+    fn play(&mut self, requested: Move) -> Result<(), String> {
+        if self.termination().is_some() {
+            return Err("game is already terminal".into());
+        }
+        if self.moves.len() >= 10_000 {
+            return Err("game exceeds referee safety limit".into());
+        }
+        let mv = self
+            .legal_moves()
+            .as_slice()
+            .iter()
+            .copied()
+            .find(|mv| *mv == requested)
+            .ok_or("illegal move")?;
+        let _ = self.position.play_unchecked(mv);
+        self.identities.push(self.identity());
+        self.position.forget_history();
+        self.moves.push(mv);
+        Ok(())
+    }
+    /// @impl: GameReferee::moves
+    fn moves(&self) -> &[Move] {
+        &self.moves
+    }
+    /// @impl: GameReferee::termination
+    fn termination(&self) -> Option<Termination> {
+        if self.legal_moves().as_slice().is_empty() {
+            return Some(if self.position.checkers().not_empty() {
+                Termination::Checkmate
+            } else {
+                Termination::Stalemate
+            });
+        }
+        if self
+            .identities
+            .iter()
+            .filter(|id| Some(*id) == self.identities.last())
+            .count()
+            >= 3
+        {
+            return Some(Termination::Repetition);
+        }
+        if self.position.fifty_move_claim_available() {
+            return Some(Termination::FiftyMoveRule);
+        }
+        // Recognize only proven cases. Two knights can participate in mate.
+        let p = &self.position;
+        let occupied = p.total_occupancy().count_ones();
+        let minors = p.get_piece::<White>(Pieces::Bishop).count_ones()
+            + p.get_piece::<Black>(Pieces::Bishop).count_ones()
+            + p.get_piece::<White>(Pieces::Knight).count_ones()
+            + p.get_piece::<Black>(Pieces::Knight).count_ones();
+        if occupied == 2 || (occupied == 3 && minors == 1) {
+            return Some(Termination::DeadMaterial);
+        }
+        let bishops = p.get_piece::<White>(Pieces::Bishop) | p.get_piece::<Black>(Pieces::Bishop);
+        if occupied == 2 + bishops.count_ones() {
+            let mut colors = [false; 2];
+            for square in Square::ALL {
+                if (bishops & Bitboard::square(square)).not_empty() {
+                    colors[(square.rank().idx() + square.file().idx()) % 2] = true;
+                }
+            }
+            if !colors[0] || !colors[1] {
+                return Some(Termination::DeadMaterial);
+            }
+        }
+        None
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn distinguishes_possible_mate_from_forced_mate() {
+        assert_eq!(
+            Referee::from_fen("4k3/8/8/8/8/8/8/NN2K3 w - - 0 1", &[])
+                .unwrap()
+                .termination(),
+            None
+        );
+        assert_eq!(
+            Referee::from_fen("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", &[])
+                .unwrap()
+                .termination(),
+            Some(Termination::DeadMaterial)
+        );
+    }
+    #[test]
+    fn mate_precedes_clock_claim() {
+        assert_eq!(
+            Referee::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 100 1", &[])
+                .unwrap()
+                .termination(),
+            Some(Termination::Checkmate)
+        );
+    }
+    #[test]
+    fn history_compaction_and_invalid_move_preserve_board() {
+        let mut referee = Referee::from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", &[]).unwrap();
+
+        assert_eq!(referee.identities.len(), 1);
+        // Invalid replies must preserve both board identity and history.
+        let before = referee.identity();
+        let illegal = Move::default();
+        assert!(referee.play(illegal).is_err());
+        assert_eq!(before, referee.identity());
+    }
+
+    fn play_text(referee: &mut Referee, text: &str) {
+        let mv = referee
+            .legal_moves()
+            .as_slice()
+            .iter()
+            .copied()
+            .find(|mv| mv.to_string() == text)
+            .unwrap();
+        referee.play(mv).unwrap();
+    }
+    #[test]
+    fn repetition_includes_opening_and_ignores_compacted_undo() {
+        let mut referee = Referee::from_fen(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            &[],
+        )
+        .unwrap();
+        for mv in ["g1f3", "g8f6", "f3g1", "f6g8"] {
+            play_text(&mut referee, mv);
+        }
+        assert_eq!(referee.termination(), None);
+        for mv in ["g1f3", "g8f6", "f3g1", "f6g8"] {
+            play_text(&mut referee, mv);
+        }
+        assert_eq!(referee.termination(), Some(Termination::Repetition));
+    }
+    #[test]
+    fn dead_bishops_and_clock_claims() {
+        assert_eq!(
+            Referee::from_fen("4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1", &[])
+                .unwrap()
+                .termination(),
+            Some(Termination::DeadMaterial)
+        );
+        assert_eq!(
+            Referee::from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 100 1", &[])
+                .unwrap()
+                .termination(),
+            Some(Termination::FiftyMoveRule)
+        );
+    }
+
+    #[test]
+    fn illegal_roots_are_rejected_before_play() {
+        for fen in [
+            "4k3/8/8/8/8/8/8/4K3 w K - 0 1",
+            "4k3/8/8/8/8/8/8/4R1K1 w - - 0 1",
+            "4k3/8/8/8/8/8/8/P3K3 w - - 0 1",
+            "4k3/8/8/4P3/8/8/8/4K3 w - d6 0 2",
+        ] {
+            assert!(Referee::from_fen(fen, &[]).is_err());
+        }
+    }
+
+    #[test]
+    fn identity_requires_castling_rights_and_legal_en_passant() {
+        let key = |fen| Referee::from_fen(fen, &[]).unwrap().identity();
+        assert_ne!(
+            key("4k3/8/8/8/8/8/8/4K2R w K - 0 1"),
+            key("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
+        );
+        assert_ne!(
+            key("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"),
+            key("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2")
+        );
+        assert_eq!(
+            key("k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"),
+            key("k3r3/8/8/3pP3/8/8/8/4K3 w - - 0 2")
+        );
+    }
+
+    #[test]
+    fn irreversible_moves_reset_the_claim_clock() {
+        for (fen, mv) in [
+            ("4k3/8/8/8/8/8/P7/4K3 w - - 99 51", "a2a3"),
+            ("4k3/8/8/8/8/8/p7/R3K3 w - - 99 51", "a1a2"),
+        ] {
+            let mut referee = Referee::from_fen(fen, &[]).unwrap();
+            play_text(&mut referee, mv);
+            assert_eq!(referee.termination(), None);
+        }
+    }
+
+    #[test]
+    fn long_openings_replay_beyond_the_undo_stack() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let mut referee = Referee::from_fen(fen, &[]).unwrap();
+        let mut seed = 42u64;
+        for _ in 0..260 {
+            let moves = referee.legal_moves();
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            referee
+                .play(moves.as_slice()[(seed >> 32) as usize % moves.as_slice().len()])
+                .unwrap();
+        }
+        let replay = Referee::from_fen(fen, referee.moves()).unwrap();
+        assert_eq!(referee.identity(), replay.identity());
+        assert_eq!(referee.termination(), replay.termination());
+    }
+}

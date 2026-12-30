@@ -147,3 +147,17 @@ impl<AT: AttackTable> From<Setup> for DefaultPosition<AT> {
         Self::from_setup(setup)
     }
 }
+
+impl<AT: AttackTable> crate::PositionHistory for DefaultPosition<AT> {
+    /// @impl: PositionHistory::fifty_move_claim_available
+    fn fifty_move_claim_available(&self) -> bool {
+        self.is_draw_by_fifty_moves()
+    }
+
+    /// @impl: PositionHistory::forget_history
+    fn forget_history(&mut self) {
+        let state = *self.state();
+        self.history.clear();
+        self.history.push(state);
+    }
+}

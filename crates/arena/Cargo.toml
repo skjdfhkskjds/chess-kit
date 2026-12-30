@@ -1,0 +1,9 @@
+[package]
+name = "chess-kit-arena"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+chess-kit-attack-table = { path = "../attack_table" }
+chess-kit-position = { path = "../position" }
+chess-kit-movegen = { path = "../movegen" }
+chess-kit-primitives = { path = "../primitives" }
