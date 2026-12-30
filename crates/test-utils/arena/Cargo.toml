@@ -8,3 +8,4 @@ chess-kit-attack-table = { path = "../../attack_table" }
 chess-kit-position = { path = "../../position" }
 chess-kit-movegen = { path = "../../movegen" }
 chess-kit-primitives = { path = "../../primitives" }
+chess-kit-engine = { path = "../../engine" }
