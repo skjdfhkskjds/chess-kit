@@ -1,4 +1,30 @@
+mod sequential;
+
 use std::collections::BTreeMap;
+
+pub use sequential::DefaultSequentialTest;
+
+pub use sequential::{SequentialConfig, SequentialDecision, SequentialSnapshot};
+
+/// `SequentialTest` accepts complete candidate-perspective opening pairs.
+///
+/// @trait
+pub trait SequentialTest {
+    /// `observe_pair` updates the likelihood and freezes at the first decision.
+    ///
+    /// @param: white - candidate result as White
+    /// @param: black - candidate result as Black
+    /// @return: current decision, counts and likelihood
+    /// @side-effects: updates the sample until a decision
+    fn observe_pair(&mut self, white: Outcome, black: Outcome) -> SequentialSnapshot;
+
+    /// `invalidate` freezes an unfinished run after an infrastructure failure.
+    /// A caller must never include incomplete or invalid pairs.
+    ///
+    /// @return: final snapshot
+    /// @side-effects: marks an active test invalid
+    fn invalidate(&mut self) -> SequentialSnapshot;
+}
 
 /// `Outcome` is a candidate-perspective result.
 ///

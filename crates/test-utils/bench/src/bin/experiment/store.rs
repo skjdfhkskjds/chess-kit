@@ -44,5 +44,5 @@ pub(super) fn seal(dir: &Path, games: usize) -> Result<Value> {
         let hash = file_digest(&dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;
         files.insert(name, Value::String(hash));
     }
-    Ok(json!({"schema":1,"files":files}))
+    Ok(json!({"schema":1,"games":games,"files":files}))
 }
