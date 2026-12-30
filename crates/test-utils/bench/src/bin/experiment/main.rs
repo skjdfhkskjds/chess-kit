@@ -32,11 +32,12 @@ use crate::store::{load, save};
 
 type Result<T> = StdResult<T, String>;
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase", deny_unknown_fields)]
 enum Evaluator {
     Psqt,
     Noop,
+    Process { binary: PathBuf, sha256: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,6 +102,19 @@ fn schedule(p: &Profile, suites: &[String; 2]) -> Result<Vec<ScheduledGame>> {
         _ => return Err("invalid clock, node or forfeit policy".into()),
     }
 
+    for kind in [&p.baseline, &p.candidate] {
+        if let Evaluator::Process { binary, sha256 } = kind {
+            if p.nodes.is_some() {
+                return Err("UCI does not negotiate node capability".into());
+            }
+            if !binary.is_absolute()
+                || sha256.len() != 64
+                || !sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err("process players require an absolute path and SHA-256".into());
+            }
+        }
+    }
     let _ = Analysis::new(p)?;
     let depth = SearchDepth::new(p.depth).map_err(|_| "invalid depth")?;
     DefaultOpeningSchedule.schedule(
@@ -125,6 +139,9 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         store::read(&profile.reserved)?,
     ];
     let games = schedule(&profile, &suites)?;
+    for kind in [&profile.baseline, &profile.candidate] {
+        game::verify(kind)?;
+    }
     let manifest = Manifest {
         schema: 1,
         profile,
@@ -157,7 +174,7 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         &pairs,
         manifest.profile.workers,
         &cancelled,
-        |pair| game::execute(dir, &manifest.profile, pair),
+        |pair| game::execute(dir, &manifest.profile, pair, &cancelled),
         |pair, result| {
             analysis.add(pair[0].pair_id, result)?;
             Ok(!analysis.stopped())

@@ -9,3 +9,4 @@ chess-kit-position = { path = "../../position" }
 chess-kit-movegen = { path = "../../movegen" }
 chess-kit-primitives = { path = "../../primitives" }
 chess-kit-engine = { path = "../../engine" }
+chess-kit-comm = { path = "../../comm" }

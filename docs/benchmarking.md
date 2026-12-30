@@ -93,3 +93,51 @@ The UCI binary retains its 1024 MiB default. Set `CHESS_KIT_HASH_MB` before
 launch for a smaller initial allocation. Use `setoption name Hash value 16`
 before position setup or after `ucinewgame` to replace the table. Both
 interfaces accept 1 through 4096 MiB.
+
+## Isolated UCI players
+
+Build the engine with `cargo build --release --locked --bin chess-kit`.
+Create a profile from depth.json using an absolute path and the SHA-256 of
+an executable you trust. Child processes run with your account permissions.
+
+```sh
+mkdir -p results
+python3 - <<'PY'
+from pathlib import Path
+import hashlib, json
+binary = Path("target/release/chess-kit").resolve()
+seat = {"process": {"binary": str(binary), "sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}}
+profile = json.loads(Path("benchmarks/profiles/depth.json").read_text())
+profile.update(baseline=seat, candidate=seat)
+Path("results/process.json").write_text(json.dumps(profile))
+PY
+target/release/experiment run results/process.json results/paired
+target/release/experiment replay results/paired
+```
+
+Use one local seat for transport smoke tests. Use two processes and a
+timed profile for comparisons. The runner pins each binary, requires an
+advertised Hash spin range, requests the table budget and waits for readiness.
+UCI cannot prove that an engine obeys an option. Node budgets are rejected
+for process players. Reserve extra space for third-party engine startup
+allocations. Chess-kit honors the launcher's initial hash budget.
+
+The arena uses the comm crate's UCI move codec. The TUI's interactive
+transport and message handling stay separate from match deadlines.
+Startup stages and fixed-depth replies have 30-second deadlines. Timed
+replies have a 250 ms grace window to report a flag. A stalled process,
+invalid reply or crash instead invalidates the run. Shutdown requests stop
+and quit before killing and reaping the child. Each stderr log retains the
+first 16 KiB. The manifest and sealed logs support offline replay.
+
+### Independent cross-check
+
+With `chess==1.11.2` available in a separate Python environment, run
+`CHESS_KIT_HASH_MB=1 python3 crates/test-utils/bench/tools/independent.py target/release/chess-kit results/paired`.
+The optional script independently runs the paired depth-two schedule with
+python-chess and checks moves and termination. Seed 42 produced four
+repetition draws in 25, 25, 73 and 73 plies with no discrepancies. The mixed
+local/process smoke test also drew both games. No tagged release was
+available for a published-release comparison. The release builds on the
+clock and process branches produced identical engine bytes and two timed
+draws with zero flags. Repeat against a published engine once available.
