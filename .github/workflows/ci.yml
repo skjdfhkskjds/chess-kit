@@ -15,9 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: clippy
+          - name: lint
             command: cargo xtask lint
-          - name: smoke tests
+          - name: tests
             command: cargo test --locked -p chess-kit-perft --release --test perft_smoke
     steps:
       - name: checkout
