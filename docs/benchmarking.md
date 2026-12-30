@@ -53,3 +53,16 @@ work to diagnose search behavior, performance benchmarks to measure cost
 and held-out labels to check calibration. For strength at equal time, freeze
 a much larger independent suite, sample size, machine and clock policy
 before play. Report relative results only under those conditions.
+
+## Bounded workers
+
+Set `workers` in the profile to run independent whole pairs concurrently.
+The default is one. The maximum is 128 and two hash tables per worker must
+fit `memory_mb`. Allow extra headroom for threads, engine state and archives.
+The scheduler joins each bounded window and feeds results in opening order.
+After a sequential decision, surplus games appear as `excluded-*.json`.
+The worker report identifies those pairs by zero-based schedule index.
+Any worker failure invalidates the run, including failures in surplus work.
+SIGINT and SIGTERM stop dispatch and drain current local calls. Wait for
+them to return. Timed results depend on host contention, so keep concurrency
+fixed when comparing runs.
