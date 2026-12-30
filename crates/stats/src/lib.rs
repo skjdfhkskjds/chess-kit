@@ -1,8 +1,3 @@
-//! Fixed-sample statistics over independent opening pairs.
-//! Bootstrap uncertainty describes the sampled opening population. Do not use
-//! fixed-sample intervals after optional stopping. Small or constant samples
-//! can yield misleadingly narrow intervals.
-
 use std::collections::BTreeMap;
 
 /// `Outcome` is a candidate-perspective result.
@@ -14,6 +9,7 @@ pub enum Outcome {
     Draw,
     Win,
 }
+
 impl Outcome {
     fn points(self) -> usize {
         match self {
@@ -33,6 +29,7 @@ pub enum Elo {
     Finite(f64),
     PositiveInfinity,
 }
+
 fn elo(p: f64) -> Elo {
     if p == 0.0 {
         Elo::NegativeInfinity
@@ -89,7 +86,13 @@ pub trait PairedStats {
         white: Option<Outcome>,
         black: Option<Outcome>,
     ) -> Result<(), StatsError>;
+
     /// `estimate` uses whole-pair percentile bootstrap with nearest-rank quantiles.
+    ///
+    /// Choose the sample size before play and sample openings independently.
+    /// The interval describes variation across openings. Stopping early based
+    /// on results invalidates its coverage. Small or constant samples can
+    /// produce misleadingly narrow intervals.
     ///
     /// @param: seed - recorded SplitMix64 seed
     /// @param: resamples - at least 100 replications
@@ -104,6 +107,7 @@ pub trait PairedStats {
 pub struct DefaultPairedStats {
     pairs: BTreeMap<u64, [Outcome; 2]>,
 }
+
 impl PairedStats for DefaultPairedStats {
     /// @impl: PairedStats::observe
     fn observe(
@@ -122,6 +126,7 @@ impl PairedStats for DefaultPairedStats {
         self.pairs.insert(id, p);
         Ok(())
     }
+
     /// @impl: PairedStats::estimate
     fn estimate(&self, seed: u64, resamples: usize) -> Result<Estimate, StatsError> {
         if self.pairs.is_empty() {
@@ -130,6 +135,7 @@ impl PairedStats for DefaultPairedStats {
         if resamples < 100 {
             return Err(StatsError::TooFewResamples);
         }
+
         let mut counts = [0; 3];
         let mut pair_counts = [0; 5];
         let totals: Vec<usize> = self
@@ -146,6 +152,7 @@ impl PairedStats for DefaultPairedStats {
             .collect();
         let n = totals.len();
         let score = totals.iter().sum::<usize>() as f64 / (4.0 * n as f64);
+
         let mut rng = SplitMix64(seed);
         let mut samples: Vec<f64> = (0..resamples)
             .map(|_| {
@@ -153,11 +160,13 @@ impl PairedStats for DefaultPairedStats {
                 sum as f64 / (4.0 * n as f64)
             })
             .collect();
+
         samples.sort_by(f64::total_cmp);
         let interval = [
             samples[(resamples as f64 * 0.025).ceil() as usize - 1],
             samples[(resamples as f64 * 0.975).ceil() as usize - 1],
         ];
+
         Ok(Estimate {
             wins: counts[2],
             draws: counts[1],
@@ -174,7 +183,9 @@ impl PairedStats for DefaultPairedStats {
         })
     }
 }
+
 struct SplitMix64(u64);
+
 impl SplitMix64 {
     fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
@@ -183,6 +194,7 @@ impl SplitMix64 {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^ (z >> 31)
     }
+
     fn index(&mut self, n: usize) -> usize {
         let b = n as u64;
         let threshold = b.wrapping_neg() % b;
@@ -194,9 +206,11 @@ impl SplitMix64 {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn sample(p: &[[Outcome; 2]]) -> DefaultPairedStats {
         let mut s = DefaultPairedStats::default();
         for (i, p) in p.iter().enumerate() {
@@ -204,6 +218,7 @@ mod tests {
         }
         s
     }
+
     #[test]
     fn rejects_bad_input() {
         let mut s = sample(&[]);
@@ -217,6 +232,7 @@ mod tests {
         assert_eq!(s.observe(1, None, None), Err(StatsError::DuplicatePair(1)));
         assert_eq!(s.estimate(0, 99), Err(StatsError::TooFewResamples));
     }
+
     #[test]
     fn pairing_changes_interval() {
         use Outcome::{Loss, Win};
@@ -236,6 +252,7 @@ mod tests {
                 .unwrap()
         );
     }
+
     #[test]
     fn endpoints() {
         for (r, e) in [
