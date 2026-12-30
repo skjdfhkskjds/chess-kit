@@ -278,3 +278,20 @@ pub(super) fn execute(dir: &Path, p: &Profile, pair: &[ScheduledGame]) -> Result
 pub(super) fn replay(dir: &Path, p: &Profile, pair: &[ScheduledGame]) -> Result<[Outcome; 2]> {
     process(dir, p, pair, false)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asymmetric_results_follow_the_candidate_across_colors() {
+        for (white, black, expected) in [
+            (Sides::White, Sides::Black, Outcome::Win),
+            (Sides::Black, Sides::White, Outcome::Loss),
+        ] {
+            assert_eq!(outcome(Some(white), true), expected);
+            assert_eq!(outcome(Some(black), false), expected);
+        }
+        assert_eq!(outcome(None, false), Outcome::Draw);
+    }
+}
