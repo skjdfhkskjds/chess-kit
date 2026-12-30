@@ -4,13 +4,31 @@ This guide documents repository-specific conventions that supplement standard
 Rust style. Its purpose is to preserve readable code, compile-time
 specialization, and clear boundaries between crates.
 
+## Blank Lines
+
+Use one blank line between adjacent definitions.
+
+- Trait methods, even when both are single-line signatures
+- Methods in an `impl` block
+- Free functions in a module
+- Structs, enums, traits, and type aliases
+- Each `impl` block and the definition that precedes it
+
+Keep documentation comments and attributes directly attached to the item they
+describe. Place the blank line before the first comment or attribute.
+
+Within a function, use a blank line to separate distinct steps, such as input
+validation and move generation. Keep closely related statements together.
+Leave blank lines free of spaces and tabs.
+
 ## Documentation
 
-Use Rust documentation comments for the contract of an item:
+Omit crate-level and module-level documentation, including `//!` and `/*!`
+comments. Put architectural overviews in the README or in `docs/`.
 
-- `//!` documents a crate or module.
-- `///` documents a type, trait, function, method, constant, or field.
-- `//` explains implementation details that are relevant only to nearby code.
+Use `///` to document the contract of a type, trait, function, method,
+constant, or field. Use `//` for implementation details relevant only to
+nearby code.
 
 Documentation should explain observable behavior, invariants, design intent,
 and non-obvious constraints. Do not merely restate the syntax of the item.
