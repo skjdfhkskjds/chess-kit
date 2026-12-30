@@ -429,6 +429,7 @@ mod tests {
             Some((Sides::White, Pieces::King))
         );
     }
+
     #[test]
     fn strict_node_budgets_restore_state_and_keep_honest_metadata() {
         for budget in [1, 2, 20, 21, 40, 100, 200] {
@@ -456,6 +457,7 @@ mod tests {
             );
         }
     }
+
     #[test]
     fn node_budget_completes_exact_depth_boundary() {
         let limits = SearchLimits::depth(SearchDepth::new(1).unwrap());

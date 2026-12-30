@@ -103,6 +103,7 @@ where
             black_increment: limits.black_increment,
             moves_to_go: limits.moves_to_go,
         };
+
         if let Some(nodes) = limits.nodes {
             let budget = std::num::NonZeroU64::new(nodes)
                 .ok_or_else(|| EngineError::new("node budget must be positive"))?;
@@ -115,6 +116,7 @@ where
             result.info.elapsed = Some(outcome.elapsed);
             return Ok(result);
         }
+
         let outcome = self.engine.search(&engine_limits)?;
         Ok(SearchResult::from(outcome))
     }
@@ -228,6 +230,7 @@ mod tests {
 
         assert_eq!(result.info.depth, Some(SearchDepth::MAX));
     }
+
     #[test]
     fn node_budget_is_forwarded_without_fabricating_completed_metadata() {
         let mut adapter = UciAdapter::new(TestEngine::default(), SearchDepth::new(4).unwrap());
@@ -237,6 +240,7 @@ mod tests {
                 ..SearchLimits::default()
             })
             .unwrap();
+
         assert_eq!(adapter.engine().budget.unwrap().0, 1);
         assert_eq!(
             adapter.engine().budget.unwrap().1.maximum_depth,
@@ -245,6 +249,7 @@ mod tests {
         assert_eq!(result.info.nodes, Some(1));
         assert!(result.info.depth.is_none());
         assert!(result.info.score_cp.is_none());
+
         let error = adapter
             .search(&SearchLimits {
                 nodes: Some(0),
@@ -252,6 +257,7 @@ mod tests {
             })
             .unwrap_err();
         assert!(error.to_string().contains("positive"));
+
         adapter
             .search(&SearchLimits {
                 nodes: Some(20),
