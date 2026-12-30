@@ -1,3 +1,6 @@
+use std::collections::BTreeSet;
+use std::io::{self, Write};
+
 use chess_kit_primitives::{Move, SearchDepth};
 
 use crate::{GameReferee, Opening, OpeningSchedule, Referee, ScheduledGame};
@@ -23,7 +26,7 @@ impl OpeningSchedule for DefaultOpeningSchedule {
         }
 
         let mut identities = Vec::new();
-        let mut ids = std::collections::BTreeSet::new();
+        let mut ids = BTreeSet::new();
         for opening in development.iter().chain(reserved) {
             if opening.id.trim().is_empty()
                 || opening.id.contains(['\t', '\n', '\r'])
@@ -117,10 +120,7 @@ pub fn parse_openings(text: &str) -> Result<Vec<Opening>, String> {
 /// @param: output - destination for the versioned TSV record
 /// @return: any output error
 /// @side-effects: writes the complete realized schedule to output
-pub fn write_schedule(
-    games: &[ScheduledGame],
-    output: &mut impl std::io::Write,
-) -> std::io::Result<()> {
+pub fn write_schedule(games: &[ScheduledGame], output: &mut impl Write) -> io::Result<()> {
     writeln!(output, "# chess-kit-schedule-v1")?;
     for game in games {
         writeln!(
