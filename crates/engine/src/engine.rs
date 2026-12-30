@@ -15,7 +15,9 @@ use crate::{
 };
 
 type EnginePosition = DefaultPosition<DefaultAttackTable>;
+
 type EngineMoveGenerator = DefaultMoveGenerator<DefaultAttackTable>;
+
 type EngineTranspositionTable = DefaultTranspositionTable<SearchNode>;
 
 /// `DefaultEngine` preserves the PSQT session used by existing clients.
@@ -429,6 +431,7 @@ mod evaluator_tests {
         let mut session = EngineSession::<E>::new(EngineConfig::new(1)).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
         let before = session.search(&limits).unwrap();
+
         session
             .set_position(PositionBase::StartPos, &[Move::new(Square::E2, Square::E4)])
             .unwrap();
@@ -436,6 +439,7 @@ mod evaluator_tests {
         session.play(Move::new(Square::E4, Square::D5)).unwrap();
         let score = session.accumulator.latest_mut().score();
         assert_eq!(score, E::from_position(&session.position).score());
+
         session.search(&limits).unwrap();
         session.new_game().unwrap();
         let after = session.search(&limits).unwrap();
@@ -456,6 +460,7 @@ mod evaluator_tests {
         let mut session = EngineSession::<E>::new(EngineConfig::new(1)).unwrap();
         session.set_position(base, &[]).unwrap();
         let mut history = Vec::new();
+
         for ply in 0..64 {
             let legal = session.legal_moves();
             if legal.is_empty() {
@@ -473,6 +478,7 @@ mod evaluator_tests {
                 E::from_position(&session.position).score()
             );
         }
+
         while let Some(mv) = history.pop() {
             session.position.undo(mv);
             session.accumulator.pop();
@@ -492,6 +498,7 @@ mod evaluator_tests {
         ] {
             check_line::<PSQTEvalState>(PositionBase::Fen(fen.into()), Some(kind), 42);
         }
+
         for seed in 0..8 {
             check_line::<PSQTEvalState>(PositionBase::StartPos, None, seed);
             check_line::<NoOpEvalState>(PositionBase::StartPos, None, seed);
