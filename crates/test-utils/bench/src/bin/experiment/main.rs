@@ -1,5 +1,6 @@
 mod analysis;
 mod game;
+mod history;
 mod store;
 
 use std::env;
@@ -68,6 +69,8 @@ struct Profile {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    comparison: Option<history::Comparison>,
     schema: u32,
     profile: Profile,
     build: String,
@@ -132,8 +135,7 @@ fn order(games: &[ScheduledGame]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn run(profile: &Path, dir: &Path) -> Result<Value> {
-    let profile: Profile = load(profile)?;
+fn run(profile: Profile, dir: &Path, comparison: Option<history::Comparison>) -> Result<Value> {
     let suites = [
         store::read(&profile.openings)?,
         store::read(&profile.reserved)?,
@@ -143,6 +145,7 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         game::verify(kind)?;
     }
     let manifest = Manifest {
+        comparison,
         schema: 1,
         profile,
         build: BUILD.into(),
@@ -151,6 +154,8 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
             .map_err(|e| e.to_string())?,
         suite_sha256: suites.each_ref().map(|s| digest(s)),
     };
+
+    history::validate(&manifest)?;
 
     // Exclusive directory creation reserves the run. Only a complete seal
     // indicates success. Interrupted attempts remain available for inspection.
@@ -192,7 +197,10 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         }),
     )?;
     if report.cancelled || cancelled.load(Ordering::Acquire) || !report.errors.is_empty() {
-        return Err("worker failure or cancellation, see workers.json".into());
+        return history::failed(
+            dir,
+            "worker failure or cancellation, see workers.json".into(),
+        );
     }
     for index in report.excluded {
         for game in [2 * index, 2 * index + 1] {
@@ -204,7 +212,10 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         }
     }
 
-    let summary = summarize(dir, &analysis, &manifest.profile)?;
+    let summary = match summarize(dir, &analysis, &manifest.profile) {
+        Ok(summary) => summary,
+        Err(error) => return history::failed(dir, error),
+    };
     save(&dir.join("summary.json"), &summary)?;
     let seal = store::seal(dir, analysis.games())?;
     if cancelled.load(Ordering::Acquire) {
@@ -234,6 +245,7 @@ fn summarize(dir: &Path, analysis: &Analysis, p: &Profile) -> Result<Value> {
 
 fn replay(dir: &Path) -> Result<Value> {
     let manifest: Manifest = load(&dir.join("manifest.json"))?;
+    history::validate(&manifest)?;
     if manifest.schema != 1 {
         return Err("unsupported manifest schema".into());
     }
@@ -299,9 +311,11 @@ fn replay(dir: &Path) -> Result<Value> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     let result = match args.as_slice() {
-        [cmd, profile, dir] if cmd == "run" => run(Path::new(profile), Path::new(dir)),
+        [cmd, profile, dir] if cmd == "run" => load(Path::new(profile)).and_then(|p| run(p, Path::new(dir), None)),
+        [cmd, plan, dir] if cmd == "compare" => history::compare(Path::new(plan), Path::new(dir)),
+        [cmd, output, runs @ ..] if cmd == "history" && !runs.is_empty() => history::report(Path::new(output), runs),
         [cmd, dir] if cmd == "replay" => replay(Path::new(dir)),
-        _ => Err("usage: experiment run PROFILE RUN_DIRECTORY | replay RUN_DIRECTORY".into()),
+        _ => Err("usage: experiment run PROFILE RUN_DIRECTORY | compare PLAN RUN_DIRECTORY | history OUTPUT RUN... | replay RUN_DIRECTORY".into()),
     };
     match result {
         Ok(value) => {
