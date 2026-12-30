@@ -194,6 +194,45 @@ impl<E: EvalState> Engine for EngineSession<E> {
         )))
     }
 
+    /// @impl: Engine::search_nodes
+    fn search_nodes(
+        &mut self,
+        limits: &SearchLimits,
+        budget: std::num::NonZeroU64,
+    ) -> Result<crate::NodeSearchOutcome, EngineError> {
+        let started = Instant::now();
+        let deadline = time_limit(limits, self.position.turn())
+            .and_then(|duration| started.checked_add(duration));
+        let result = chess_kit_search::iterative_deepening_bounded(
+            &mut self.search,
+            &mut self.position,
+            &self.move_generator,
+            &mut self.transposition_table,
+            &mut self.accumulator,
+            chess_kit_search::NodeLimits {
+                maximum_depth: limits.maximum_depth.get(),
+                deadline,
+                budget,
+            },
+        );
+        let elapsed = started.elapsed();
+        let completed = result.completed.map(|iteration| {
+            let mut outcome = SearchOutcome::from((
+                iteration.result,
+                SearchDepth::new(iteration.depth).expect("completed positive depth"),
+                elapsed,
+            ));
+            outcome.nodes = result.nodes;
+            outcome
+        });
+        Ok(crate::NodeSearchOutcome {
+            best_move: result.best_move,
+            completed,
+            nodes: result.nodes,
+            elapsed,
+        })
+    }
+
     /// @impl: Engine::has_legal_moves
     fn has_legal_moves(&self) -> bool {
         !self.primitive_legal_moves().as_slice().is_empty()
@@ -406,6 +445,99 @@ mod tests {
             snapshot.piece_at(Square::E1),
             Some((Sides::White, Pieces::King))
         );
+    }
+
+    #[test]
+    fn strict_node_budgets_restore_state_and_keep_honest_metadata() {
+        for budget in [1, 2, 20, 21, 40, 100, 200] {
+            let mut first = engine();
+            let mut second = engine();
+            let limits = SearchLimits::depth(SearchDepth::new(4).unwrap());
+            let result = first
+                .search_nodes(&limits, std::num::NonZeroU64::new(budget).unwrap())
+                .unwrap();
+            let replay = second
+                .search_nodes(&limits, std::num::NonZeroU64::new(budget).unwrap())
+                .unwrap();
+            assert!(result.nodes <= budget);
+            assert_eq!(result.nodes, replay.nodes);
+            assert_eq!(result.best_move, replay.best_move);
+            assert!(result.best_move.is_some());
+            if budget == 1 {
+                assert!(result.completed.is_none());
+            }
+            first.play(result.best_move.unwrap()).unwrap();
+            second.play(result.best_move.unwrap()).unwrap();
+            assert_eq!(
+                first.search(&limits).unwrap().score,
+                second.search(&limits).unwrap().score
+            );
+        }
+    }
+
+    #[test]
+    fn node_budget_completes_exact_depth_boundary() {
+        let limits = SearchLimits::depth(SearchDepth::new(1).unwrap());
+        let exact = engine().search(&limits).unwrap().nodes;
+        let result = engine()
+            .search_nodes(&limits, std::num::NonZeroU64::new(exact).unwrap())
+            .unwrap();
+        assert_eq!(result.nodes, exact);
+        assert_eq!(result.completed.unwrap().depth.get(), 1);
+        let short = engine()
+            .search_nodes(&limits, std::num::NonZeroU64::new(exact - 1).unwrap())
+            .unwrap();
+        assert_eq!(short.nodes, exact - 1);
+        assert!(short.completed.is_none());
+    }
+
+    #[test]
+    fn node_budget_handles_mate_without_a_move() {
+        let mut engine = engine();
+        engine
+            .set_position(
+                PositionBase::Fen("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1".into()),
+                &[],
+            )
+            .unwrap();
+        let result = engine
+            .search_nodes(
+                &SearchLimits::depth(SearchDepth::new(1).unwrap()),
+                std::num::NonZeroU64::new(1).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(result.nodes, 1);
+        assert!(result.best_move.is_none());
+        assert!(result.completed.unwrap().score < -90_000);
+    }
+
+    #[test]
+    fn interruption_inside_quiescence_restores_position_and_accumulator() {
+        let mut engine = engine();
+        engine
+            .set_position(
+                PositionBase::Fen("4k3/8/8/8/8/4r3/8/3QK3 w - - 0 1".into()),
+                &[],
+            )
+            .unwrap();
+        // Tactical replies require quiescence. Two nodes enter the root
+        // and the first quiescence node before interrupting subsequent work.
+        let key = engine.position.key();
+        let score = engine.accumulator.latest_mut().score();
+        let result = engine
+            .search_nodes(
+                &SearchLimits::depth(SearchDepth::new(1).unwrap()),
+                std::num::NonZeroU64::new(2).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(result.nodes, 2);
+        assert!(result.completed.is_none());
+        assert_eq!(engine.position.key(), key);
+        assert_eq!(engine.accumulator.latest_mut().score(), score);
+        let completed = engine
+            .search(&SearchLimits::depth(SearchDepth::new(1).unwrap()))
+            .unwrap();
+        assert!(completed.best_move.is_some());
     }
 }
 

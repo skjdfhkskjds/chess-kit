@@ -14,6 +14,7 @@ use crate::{Bound, SearchNode, SearchResult, move_ordering, quiescence};
 #[derive(Default)]
 pub struct Negamax {
     nodes: u64,
+    node_limit: Option<u64>,
 }
 
 /// SearchContext groups the mutable state shared by recursive search calls
@@ -34,6 +35,12 @@ pub(crate) enum SearchStatus {
 }
 
 impl Negamax {
+    /// `set_node_limit` bounds work for each fixed-depth call. Iterative callers
+    /// pass their remaining budget before each iteration.
+    pub(crate) fn set_node_limit(&mut self, limit: Option<u64>) {
+        self.node_limit = limit;
+    }
+
     /// Score used to represent a checkmate at the root of the search.
     pub const CHECKMATE_SCORE: Score = 100_000;
 
@@ -44,7 +51,10 @@ impl Negamax {
     ///
     /// @return: new negamax search
     pub const fn new() -> Self {
-        Self { nodes: 0 }
+        Self {
+            nodes: 0,
+            node_limit: None,
+        }
     }
 
     /// search searches a position to a fixed depth and returns the best move
@@ -178,6 +188,9 @@ impl Negamax {
         EvalStateT: EvalState,
         TranspositionTableT: TranspositionTable<SearchNode>,
     {
+        if self.node_limit.is_some_and(|limit| self.nodes >= limit) {
+            return None;
+        }
         if context
             .deadline
             .is_some_and(|deadline| Instant::now() >= deadline)
@@ -186,7 +199,8 @@ impl Negamax {
         }
 
         if depth == 0 {
-            let mut control = quiescence::SearchControl::new(&mut self.nodes, context.deadline);
+            let mut control =
+                quiescence::SearchControl::new(&mut self.nodes, context.deadline, self.node_limit);
             let score = quiescence::search(
                 position,
                 context.move_generator,

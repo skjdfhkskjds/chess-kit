@@ -137,3 +137,83 @@ where
         depth,
     )
 }
+
+/// `BoundedSearchResult` preserves honest metadata when a budget expires
+/// before any complete iteration. Node entries, including table hits and
+/// quiescence entries, count once. Legal fallback enumeration is uncharged.
+#[derive(Debug)]
+pub struct BoundedSearchResult {
+    pub best_move: Option<chess_kit_primitives::Move>,
+    pub completed: Option<IterativeSearchResult>,
+    pub nodes: u64,
+}
+
+/// `NodeLimits` applies all three constraints to a single search.
+///
+/// @type
+#[derive(Clone, Copy, Debug)]
+pub struct NodeLimits {
+    pub maximum_depth: Depth,
+    pub deadline: Option<Instant>,
+    pub budget: std::num::NonZeroU64,
+}
+
+/// `iterative_deepening_bounded` observes a positive cumulative node cap and
+/// an optional deadline from the first iteration. Partial scores are discarded.
+pub fn iterative_deepening_bounded<M, P, A, E, T>(
+    negamax: &mut Negamax,
+    position: &mut P,
+    move_generator: &M,
+    transposition_table: &mut T,
+    accumulator: &mut A,
+    limits: NodeLimits,
+) -> BoundedSearchResult
+where
+    M: MoveGenerator,
+    P: PositionView + PositionAttacks + PositionMoves,
+    A: Accumulator<E>,
+    E: EvalState,
+    T: TranspositionTable<SearchNode>,
+{
+    let NodeLimits {
+        maximum_depth,
+        deadline,
+        budget,
+    } = limits;
+    assert!(maximum_depth > 0);
+    let mut legal = chess_kit_primitives::MoveList::new();
+    move_generator.generate_legal_moves(position, &mut legal);
+    let mut best_move = legal.as_slice().first().copied();
+    let mut completed = None;
+    let mut nodes = 0;
+    for depth in 1..=maximum_depth {
+        if nodes >= budget.get() {
+            break;
+        }
+        negamax.set_node_limit(Some(budget.get() - nodes));
+        match negamax.search_until(
+            position,
+            move_generator,
+            transposition_table,
+            accumulator,
+            depth,
+            deadline,
+        ) {
+            SearchStatus::Complete(result) => {
+                nodes += result.nodes;
+                best_move = result.best_move;
+                completed = Some(IterativeSearchResult::new(result, depth));
+            }
+            SearchStatus::Stopped(visited) => {
+                nodes += visited;
+                break;
+            }
+        }
+    }
+    negamax.set_node_limit(None);
+    BoundedSearchResult {
+        best_move,
+        completed,
+        nodes,
+    }
+}

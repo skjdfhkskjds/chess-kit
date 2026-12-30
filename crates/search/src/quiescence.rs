@@ -11,6 +11,7 @@ use crate::{Negamax, move_ordering};
 pub(crate) struct SearchControl<'a> {
     nodes: &'a mut u64,
     deadline: Option<Instant>,
+    node_limit: Option<u64>,
 }
 
 impl<'a> SearchControl<'a> {
@@ -19,8 +20,16 @@ impl<'a> SearchControl<'a> {
     /// @param: nodes - mutable reference to the search node count
     /// @param: deadline - optional instant at which search should stop
     /// @return: quiescence search control state
-    pub(crate) const fn new(nodes: &'a mut u64, deadline: Option<Instant>) -> Self {
-        Self { nodes, deadline }
+    pub(crate) const fn new(
+        nodes: &'a mut u64,
+        deadline: Option<Instant>,
+        node_limit: Option<u64>,
+    ) -> Self {
+        Self {
+            nodes,
+            deadline,
+            node_limit,
+        }
     }
 }
 
@@ -50,6 +59,12 @@ where
     AccumulatorT: Accumulator<EvalStateT>,
     EvalStateT: EvalState,
 {
+    if control
+        .node_limit
+        .is_some_and(|limit| *control.nodes >= limit)
+    {
+        return None;
+    }
     if control
         .deadline
         .is_some_and(|deadline| Instant::now() >= deadline)

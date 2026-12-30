@@ -74,7 +74,10 @@ runners: `uci`, `isready`, `ucinewgame`, `position startpos`, `position fen`,
 clock-based `go`, `go movetime`, `go depth`, and `quit`. Clock searches allocate
 time for the side to move, deepen until that deadline, and return the last fully
 completed iteration. An explicit depth is a maximum when combined with a time
-control. The synchronous protocol loop also parses `go nodes`, `stop`, and
+control. A positive `go nodes N` budget covers all iterations and quiescence.
+If the budget expires before depth one completes, the engine returns a legal
+fallback when available and omits depth and score. Combining limits stops
+at the first one reached. The synchronous loop also parses `stop` and
 `ponderhit`, but does not yet interrupt a running search from a later command.
 
 See [docs/sprt.md](docs/sprt.md) for an initial local SPRT workflow.
