@@ -4,6 +4,7 @@ mod types;
 
 pub use chess_kit_position::PositionSnapshot;
 pub use engine::DefaultEngine;
+pub use engine::EngineSession;
 pub use error::EngineError;
 pub use types::{EngineConfig, PositionBase, SearchLimits, SearchOutcome};
 

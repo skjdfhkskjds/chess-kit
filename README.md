@@ -56,6 +56,10 @@ adapters over that API:
   automatic fixed-depth-6 replies from the workspace engine or another local
   UCI executable; pass `-- --mode analysis` for the analysis board
 
+The default engine is an alias for `EngineSession<PSQTEvalState>`. Select
+another `EvalState` when constructing an `EngineSession` to compare evaluators
+while keeping move generation, search and table configuration fixed.
+
 ## UCI
 
 The top-level binary is a minimal [UCI](https://backscattering.de/chess/uci/)
