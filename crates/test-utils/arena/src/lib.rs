@@ -7,7 +7,8 @@ use chess_kit_position::{
     PositionView, Setup,
 };
 use chess_kit_primitives::{
-    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, Side, Sides, Square, White,
+    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, SearchDepth, Side, Sides, Square,
+    White,
 };
 
 pub use game::EnginePlayer;
@@ -40,8 +41,8 @@ pub trait Player {
     fn choose(
         &mut self,
         fen: &str,
-        history: &[chess_kit_primitives::Move],
-        depth: chess_kit_primitives::SearchDepth,
+        history: &[Move],
+        depth: SearchDepth,
     ) -> Result<PlayerReply, String>;
 }
 
