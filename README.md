@@ -30,10 +30,11 @@
 
 Toolkit crates (`position`, `search`, `eval`, …) stay focused on chess
 mechanics. The [`engine`](crates/engine) crate composes them into a single
-session API (`Engine`). Entry points are thin presentation
-adapters over that API:
+session API implemented by `DefaultEngine` through the `Engine` trait. Entry
+points are thin presentation adapters over that API:
 
-- **UCI** (`cargo run`): maps UCI text to `Engine` and prints UCI responses
+- **UCI** (`cargo run`): maps UCI text to `Engine` operations and prints UCI
+  responses
 - **Interactive CLI** (`cargo run --example game`): prompts, board display, and
   human move UX over the same API
 - **Interactive TUI** (`cargo run -p chess-kit-tui`): plays as White against
@@ -57,7 +58,9 @@ completed iteration. An explicit depth is a maximum when combined with a time
 control. The synchronous protocol loop also parses `go nodes`, `stop`, and
 `ponderhit`, but does not yet interrupt a running search from a later command.
 
-See [docs/sprt.md](docs/sprt.md) for an initial local SPRT workflow.
+See the [strength-testing roadmap](docs/strength-testing-roadmap.md) for the
+capabilities required before matches can measure Elo, and
+[docs/sprt.md](docs/sprt.md) for the local match runbook.
 
 ### Play in the terminal
 
@@ -68,7 +71,7 @@ default:
 cargo run --release --example game
 ```
 
-Use `--depth` to choose a search depth from 1 through 8 plies:
+Use `--depth` to choose a search depth from 1 through 127 plies:
 
 ```sh
 cargo run --release --example game -- --depth 4
@@ -103,6 +106,7 @@ Run the workspace's normal unit and integration tests with:
 
 ```sh
 cargo test --workspace --lib --tests
+cargo test --workspace --examples
 ```
 
 Perft correctness lives with the `perft` crate:
@@ -121,8 +125,18 @@ cargo test -p chess-kit-perft --release --test perft_smoke psqt::case_032 -- --e
 
 Pass `--test-threads=1` after `--` when a serialized run is useful for profiling.
 
-The larger perft suite is useful as a benchmarking tool but superfluous for correctness testing:
+The larger, normally ignored perft suite provides deeper regression coverage
+and performance observations:
 
 ```sh
 cargo test -p chess-kit-perft --release --test perft_full -- --ignored --no-capture
 ```
+
+Correctness and perft are prerequisites for, but do not measure, playing
+strength. See:
+
+- [Engine strength-testing roadmap](docs/strength-testing-roadmap.md) for the
+  phased implementation plan, test gates, and incremental-change policy.
+- [Local SPRT testing](docs/sprt.md) for reproducible baseline/candidate match
+  setup and result recording. Clock-based results are not representative until
+  the roadmap's playable/UCI gate is complete.
