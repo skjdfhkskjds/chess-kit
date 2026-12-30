@@ -7,19 +7,20 @@ use chess_kit_primitives::{Depth, MoveList, call_as};
 
 use crate::{Negamax, move_ordering};
 
-/// `SearchControl` groups the mutable work count with the optional deadline.
-pub(crate) struct SearchControl<'a> {
+/// `SearchLimits` tracks node usage against the remaining node and time limits.
+pub(crate) struct SearchLimits<'a> {
     nodes: &'a mut u64,
     deadline: Option<Instant>,
     node_limit: Option<u64>,
 }
 
-impl<'a> SearchControl<'a> {
-    /// `new` creates quiescence search control state.
+impl<'a> SearchLimits<'a> {
+    /// `new` creates quiescence search limits.
     ///
     /// @param: nodes - mutable reference to the search node count
     /// @param: deadline - optional instant at which search should stop
-    /// @return: quiescence search control state
+    /// @param: node_limit - optional node cap for this iteration
+    /// @return: quiescence search limits
     pub(crate) const fn new(
         nodes: &'a mut u64,
         deadline: Option<Instant>,
@@ -38,7 +39,7 @@ impl<'a> SearchControl<'a> {
 /// @param: position - mutable reference to the current position
 /// @param: move_generator - immutable reference to the move generator
 /// @param: accumulator - mutable reference to the evaluation accumulator
-/// @param: control - mutable node count and optional deadline
+/// @param: limits - node counter, node cap and deadline
 /// @param: ply - distance of the current node from the root
 /// @param: alpha - lower bound of the search window
 /// @param: beta - upper bound of the search window
@@ -48,7 +49,7 @@ pub(crate) fn search<MoveGeneratorT, PositionT, AccumulatorT, EvalStateT>(
     position: &mut PositionT,
     move_generator: &MoveGeneratorT,
     accumulator: &mut AccumulatorT,
-    control: &mut SearchControl<'_>,
+    limits: &mut SearchLimits<'_>,
     ply: Depth,
     mut alpha: Score,
     beta: Score,
@@ -59,20 +60,20 @@ where
     AccumulatorT: Accumulator<EvalStateT>,
     EvalStateT: EvalState,
 {
-    if control
+    if limits
         .node_limit
-        .is_some_and(|limit| *control.nodes >= limit)
+        .is_some_and(|limit| *limits.nodes >= limit)
     {
         return None;
     }
-    if control
+    if limits
         .deadline
         .is_some_and(|deadline| Instant::now() >= deadline)
     {
         return None;
     }
 
-    *control.nodes += 1;
+    *limits.nodes += 1;
 
     let in_check = position.checkers().not_empty();
     let mut moves = MoveList::new();
@@ -127,7 +128,7 @@ where
             position,
             move_generator,
             accumulator,
-            control,
+            limits,
             ply + 1,
             -beta,
             -alpha,
