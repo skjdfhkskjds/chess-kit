@@ -1,5 +1,3 @@
-//! Terminal piece assets.
-
 mod ascii;
 mod silhouette;
 mod symbol;
