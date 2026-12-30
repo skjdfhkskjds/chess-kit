@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use std::time::{Duration, Instant};
 
 use chess_kit_attack_table::DefaultAttackTable;
@@ -7,11 +8,15 @@ use chess_kit_position::{
     DefaultPosition, Fen, PositionHistory, PositionMoves, PositionSnapshot, PositionView, Setup,
 };
 use chess_kit_primitives::{Move, MoveList, MoveType, SearchDepth, Sides};
-use chess_kit_search::{Negamax, SearchNode, iterative_deepening_until};
+use chess_kit_search::{
+    Negamax, SearchLimits as BoundedSearchLimits, SearchNode, iterative_deepening_bounded,
+    iterative_deepening_until,
+};
 use chess_kit_transposition::{DefaultTranspositionTable, TranspositionTable};
 
 use crate::{
-    Engine, EngineConfig, EngineError, PositionBase, PositionProvider, SearchLimits, SearchOutcome,
+    Engine, EngineConfig, EngineError, NodeSearchOutcome, PositionBase, PositionProvider,
+    SearchLimits, SearchOutcome,
 };
 
 type EnginePosition = DefaultPosition<DefaultAttackTable>;
@@ -198,18 +203,18 @@ impl<E: EvalState> Engine for EngineSession<E> {
     fn search_nodes(
         &mut self,
         limits: &SearchLimits,
-        budget: std::num::NonZeroU64,
-    ) -> Result<crate::NodeSearchOutcome, EngineError> {
+        budget: NonZeroU64,
+    ) -> Result<NodeSearchOutcome, EngineError> {
         let started = Instant::now();
         let deadline = time_limit(limits, self.position.turn())
             .and_then(|duration| started.checked_add(duration));
-        let result = chess_kit_search::iterative_deepening_bounded(
+        let result = iterative_deepening_bounded(
             &mut self.search,
             &mut self.position,
             &self.move_generator,
             &mut self.transposition_table,
             &mut self.accumulator,
-            chess_kit_search::NodeLimits {
+            BoundedSearchLimits {
                 maximum_depth: limits.maximum_depth.get(),
                 deadline,
                 budget,
@@ -225,7 +230,7 @@ impl<E: EvalState> Engine for EngineSession<E> {
             outcome.nodes = result.nodes;
             outcome
         });
-        Ok(crate::NodeSearchOutcome {
+        Ok(NodeSearchOutcome {
             best_move: result.best_move,
             completed,
             nodes: result.nodes,
@@ -454,10 +459,10 @@ mod tests {
             let mut second = engine();
             let limits = SearchLimits::depth(SearchDepth::new(4).unwrap());
             let result = first
-                .search_nodes(&limits, std::num::NonZeroU64::new(budget).unwrap())
+                .search_nodes(&limits, NonZeroU64::new(budget).unwrap())
                 .unwrap();
             let replay = second
-                .search_nodes(&limits, std::num::NonZeroU64::new(budget).unwrap())
+                .search_nodes(&limits, NonZeroU64::new(budget).unwrap())
                 .unwrap();
             assert!(result.nodes <= budget);
             assert_eq!(result.nodes, replay.nodes);
@@ -480,12 +485,12 @@ mod tests {
         let limits = SearchLimits::depth(SearchDepth::new(1).unwrap());
         let exact = engine().search(&limits).unwrap().nodes;
         let result = engine()
-            .search_nodes(&limits, std::num::NonZeroU64::new(exact).unwrap())
+            .search_nodes(&limits, NonZeroU64::new(exact).unwrap())
             .unwrap();
         assert_eq!(result.nodes, exact);
         assert_eq!(result.completed.unwrap().depth.get(), 1);
         let short = engine()
-            .search_nodes(&limits, std::num::NonZeroU64::new(exact - 1).unwrap())
+            .search_nodes(&limits, NonZeroU64::new(exact - 1).unwrap())
             .unwrap();
         assert_eq!(short.nodes, exact - 1);
         assert!(short.completed.is_none());
@@ -503,7 +508,7 @@ mod tests {
         let result = engine
             .search_nodes(
                 &SearchLimits::depth(SearchDepth::new(1).unwrap()),
-                std::num::NonZeroU64::new(1).unwrap(),
+                NonZeroU64::new(1).unwrap(),
             )
             .unwrap();
         assert_eq!(result.nodes, 1);
@@ -527,7 +532,7 @@ mod tests {
         let result = engine
             .search_nodes(
                 &SearchLimits::depth(SearchDepth::new(1).unwrap()),
-                std::num::NonZeroU64::new(2).unwrap(),
+                NonZeroU64::new(2).unwrap(),
             )
             .unwrap();
         assert_eq!(result.nodes, 2);
