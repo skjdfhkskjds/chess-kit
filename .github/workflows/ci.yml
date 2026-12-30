@@ -19,7 +19,7 @@ jobs:
           - name: lint
             command: cargo xtask lint
           - name: tests
-            command: cargo test --locked -p chess-kit-perft --release --test perft_smoke
+            command: cargo xtask test
     steps:
       - name: checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
