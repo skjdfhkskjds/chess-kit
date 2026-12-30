@@ -1,8 +1,12 @@
+mod registry;
+
 use std::io;
 use std::path::Path;
 use std::process::Command;
 
 use sha2::{Digest, Sha256};
+
+pub use registry::{Baseline, register, verify};
 
 /// `BUILD` identifies the compiled artifact independently of the launch directory.
 pub const BUILD: &str = concat!(
