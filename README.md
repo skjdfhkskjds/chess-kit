@@ -111,10 +111,6 @@ The lint task runs Clippy across all workspace targets. Correctness, suspicious
 code, wildcard imports and enum glob imports fail the job. Other warnings stay
 visible. The smoke job skips full-depth perft.
 
-On `main`, both jobs reuse a successful PR run only when its tested merge
-commit has the same Git tree as the push. If the lookup fails or the trees
-differ, the jobs run normally.
-
 ## Testing
 
 Run the workspace's normal unit and integration tests with:
