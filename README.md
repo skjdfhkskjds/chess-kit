@@ -2,6 +2,21 @@
 
 [chess-kit](#chess-kit) aims to be a modular, open-source chess engine development toolkit written in Rust. The goal is to provide out-of-the-box usable [modules](#modules) to assemble a chess engine, while remaining modular through well-defined types and traits so that builders can easily swap out components to make their own custom engines.
 
+## Developer setup
+
+Setup requires Git, Bash and a Rust toolchain with Cargo, rustfmt and Clippy.
+From the repository root, run:
+
+```sh
+./scripts/setup.sh
+```
+
+The script checks the tools, fetches locked dependencies and enables the
+tracked Git hooks. Before each commit, Git runs formatting and Clippy, then
+checks the commit message against the same rules as CI. You can rerun setup
+after updating the checkout. If you use separate Git configuration per
+worktree, run setup in each worktree.
+
 ## Design Ideology
 
 [chess-kit](#chess-kit) is built around the following principles:
