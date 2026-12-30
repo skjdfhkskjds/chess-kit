@@ -546,7 +546,7 @@ mod tests {
             Ok(())
         }
 
-        fn play(&mut self, _mv: Move) -> Result<(), EngineError> {
+        fn play(&mut self, _: Move) -> Result<(), EngineError> {
             Ok(())
         }
 
@@ -592,7 +592,7 @@ mod tests {
 
     #[test]
     fn starts_and_stops_a_search_asynchronously() {
-        let (engine, started, _dropped) = TestEngine::new();
+        let (engine, started, _) = TestEngine::new();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(3).unwrap());
 
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn publishes_successful_completion_and_allows_another_task() {
-        let (engine, started, _dropped) = TestEngine::immediate();
+        let (engine, started, _) = TestEngine::immediate();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(3).unwrap());
 
@@ -630,7 +630,7 @@ mod tests {
 
     #[test]
     fn scopes_cancellation_to_the_active_task() {
-        let (engine, started, _dropped) = TestEngine::new();
+        let (engine, started, _) = TestEngine::new();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
 
@@ -654,8 +654,8 @@ mod tests {
 
     #[test]
     fn task_ids_do_not_cancel_searches_owned_by_another_worker() {
-        let (first_engine, first_started, _first_dropped) = TestEngine::new();
-        let (second_engine, second_started, _second_dropped) = TestEngine::new();
+        let (first_engine, first_started, _) = TestEngine::new();
+        let (second_engine, second_started, _) = TestEngine::new();
         let mut first = ThreadedEngine::new(first_engine).unwrap();
         let mut second = ThreadedEngine::new(second_engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
@@ -676,7 +676,7 @@ mod tests {
 
     #[test]
     fn discarding_search_consumes_only_the_matching_completion() {
-        let (engine, started, _dropped) = TestEngine::new();
+        let (engine, started, _) = TestEngine::new();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
         let first_task = threaded.start_search(limits).unwrap();
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn state_change_finishes_active_search_before_starting_the_next() {
-        let (engine, started, _dropped) = TestEngine::new();
+        let (engine, started, _) = TestEngine::new();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
         let first_task = threaded.start_search(limits).unwrap();
@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn serializes_state_updates_on_the_worker() {
-        let (engine, _started, _dropped) = TestEngine::new();
+        let (engine, _, _) = TestEngine::new();
         let mut threaded = ThreadedEngine::new(engine).unwrap();
         let mv = Move::new(Square::E2, Square::E4);
 

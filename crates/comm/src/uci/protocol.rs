@@ -193,7 +193,7 @@ mod tests {
             depth: Some(SearchDepth::new(3).unwrap()),
             score_cp: Some(12),
             nodes: Some(42),
-            elapsed: Some(std::time::Duration::from_millis(2)),
+            elapsed: Some(Duration::from_millis(2)),
         };
         result
     }

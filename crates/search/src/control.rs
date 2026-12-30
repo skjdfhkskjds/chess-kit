@@ -125,6 +125,8 @@ impl SearchControl {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -163,7 +165,7 @@ mod tests {
 
     #[test]
     fn missing_additional_deadline_preserves_existing_deadline() {
-        let existing = Instant::now() + std::time::Duration::from_secs(1);
+        let existing = Instant::now() + Duration::from_secs(1);
         let control = SearchControl::new(Some(existing)).with_deadline(None);
 
         assert_eq!(control.deadline, Some(existing));
@@ -171,8 +173,8 @@ mod tests {
 
     #[test]
     fn earlier_additional_deadline_wins() {
-        let earlier = Instant::now() + std::time::Duration::from_secs(1);
-        let later = earlier + std::time::Duration::from_secs(1);
+        let earlier = Instant::now() + Duration::from_secs(1);
+        let later = earlier + Duration::from_secs(1);
         let control = SearchControl::new(Some(later)).with_deadline(Some(earlier));
 
         assert_eq!(control.deadline, Some(earlier));
@@ -180,8 +182,8 @@ mod tests {
 
     #[test]
     fn later_additional_deadline_does_not_extend_existing_deadline() {
-        let earlier = Instant::now() + std::time::Duration::from_secs(1);
-        let later = earlier + std::time::Duration::from_secs(1);
+        let earlier = Instant::now() + Duration::from_secs(1);
+        let later = earlier + Duration::from_secs(1);
         let control = SearchControl::new(Some(earlier)).with_deadline(Some(later));
 
         assert_eq!(control.deadline, Some(earlier));

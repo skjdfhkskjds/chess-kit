@@ -151,6 +151,7 @@ where
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::thread::yield_now;
     use std::time::{Duration, Instant};
 
     use chess_kit_engine::{
@@ -239,7 +240,7 @@ mod tests {
             Ok(true)
         }
 
-        fn stop_search(&mut self, _task_id: SearchTaskId) -> Result<bool, EngineError> {
+        fn stop_search(&mut self, _: SearchTaskId) -> Result<bool, EngineError> {
             Ok(true)
         }
     }
@@ -405,7 +406,7 @@ mod tests {
                 Instant::now() < deadline,
                 "timed out waiting for replacement search"
             );
-            std::thread::yield_now();
+            yield_now();
         };
 
         assert_eq!(result.info.depth.map(SearchDepth::get), Some(1));
