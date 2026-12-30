@@ -5,7 +5,8 @@ on:
   push:
     branches: [main]
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -21,10 +22,9 @@ jobs:
             command: cargo test --locked -p chess-kit-perft --release --test perft_smoke
     steps:
       - name: checkout
-        run: |
-          git init
-          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: run ${{ matrix.name }}
         run: ${{ matrix.command }}
