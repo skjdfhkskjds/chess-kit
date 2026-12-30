@@ -34,12 +34,16 @@ worktree, run setup in each worktree.
 - [eval](crates/eval): position evaluation algorithms
 - [macros](crates/macros): derive macros used by other crates
 - [movegen](crates/movegen): move generation logic
-- [perft](crates/perft): perft utilities for validating move generation
+- [perft](crates/test-utils/perft): perft utilities for validating move generation
 - [position](crates/position): chess board and position representation
 - [primitives](crates/primitives): core types used as the building blocks for other modules
 - [search](crates/search): chess position search algorithms
 - [transposition](crates/transposition): transposition table support
 - [tui](crates/tui): interactive terminal client for UCI engines
+
+Shared testing and benchmarking crates live under [`crates/test-utils/`](crates/test-utils).
+Keep each utility in its own Cargo package. Tests and benchmarks specific to
+one crate stay in that crate's `tests/` and `benches/` directories.
 
 ## Architecture
 

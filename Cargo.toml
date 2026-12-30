@@ -9,7 +9,7 @@ members = [
     "crates/position",
     "crates/movegen",
     "crates/transposition",
-    "crates/perft",
+    "crates/test-utils/perft",
     "crates/eval",
     "crates/search",
     "crates/engine",
@@ -33,7 +33,7 @@ chess-kit-attack-table = { path = "crates/attack_table" }
 chess-kit-position = { path = "crates/position" }
 chess-kit-movegen = { path = "crates/movegen" }
 chess-kit-transposition = { path = "crates/transposition" }
-chess-kit-perft = { path = "crates/perft" }
+chess-kit-perft = { path = "crates/test-utils/perft" }
 chess-kit-eval = { path = "crates/eval" }
 chess-kit-search = { path = "crates/search" }
 chess-kit-engine = { path = "crates/engine" }
