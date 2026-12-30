@@ -1,0 +1,20 @@
+[package]
+name = "chess-kit-bench"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sha2 = "0.10.9"
+chess-kit-engine = { path = "../../engine" }
+chess-kit-eval = { path = "../../eval" }
+chess-kit-position = { path = "../../position" }
+chess-kit-attack-table = { path = "../../attack_table" }
+chess-kit-primitives = { path = "../../primitives" }
+chess-kit-movegen = { path = "../../movegen" }
+
+[[bench]]
+name = "performance"
+harness = false
+
+[build-dependencies]
+sha2 = "0.10.9"
