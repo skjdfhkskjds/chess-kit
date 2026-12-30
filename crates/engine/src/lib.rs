@@ -2,13 +2,16 @@ mod engine;
 mod error;
 mod types;
 
+use std::num::NonZeroU64;
+use std::time::Duration;
+
+use chess_kit_primitives::Move;
+
 pub use chess_kit_position::PositionSnapshot;
 pub use engine::DefaultEngine;
 pub use engine::EngineSession;
 pub use error::EngineError;
 pub use types::{EngineConfig, PositionBase, SearchLimits, SearchOutcome};
-
-use chess_kit_primitives::Move;
 
 /// `Engine` is the protocol-agnostic session surface used by presentation
 /// adapters
@@ -58,12 +61,18 @@ pub trait Engine {
 
     /// `search_nodes` requests a strict positive node budget. Engines without
     /// this capability report an error instead of ignoring the constraint.
+    ///
+    /// @param: limits - additional depth and time constraints
+    /// @param: budget - cumulative node limit across all iterations
+    /// @return: legal fallback or completed result, or a capability error
+    /// @side-effects: may modify search state and the transposition table
     fn search_nodes(
         &mut self,
-        _limits: &SearchLimits,
-        _budget: std::num::NonZeroU64,
+        limits: &SearchLimits,
+        budget: NonZeroU64,
     ) -> Result<NodeSearchOutcome, EngineError> {
-        Err(EngineError::new("node budgets are unsupported"))
+        let _ = (limits, budget);
+        Err(EngineError::NodeBudgetUnsupported)
     }
 
     /// has_legal_moves reports whether the side to move has any legal reply
@@ -86,10 +95,14 @@ pub trait PositionProvider {
 }
 
 /// `NodeSearchOutcome` retains optional completed-iteration metadata.
+/// The best move can be a legal fallback when no iteration completed.
+/// Nodes and elapsed time include work from interrupted iterations.
+///
+/// @type
 #[derive(Clone, Debug)]
 pub struct NodeSearchOutcome {
     pub best_move: Option<Move>,
     pub completed: Option<SearchOutcome>,
     pub nodes: u64,
-    pub elapsed: std::time::Duration,
+    pub elapsed: Duration,
 }

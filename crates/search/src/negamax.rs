@@ -6,6 +6,7 @@ use chess_kit_position::{PositionAttacks, PositionMoves, PositionView};
 use chess_kit_primitives::{Depth, Move, MoveList, Sides, ZobristKey};
 use chess_kit_transposition::TranspositionTable;
 
+use crate::quiescence::SearchLimits as QuiescenceLimits;
 use crate::{Bound, SearchNode, SearchResult, move_ordering, quiescence};
 
 /// Negamax is a fixed-depth negamax search with alpha-beta pruning
@@ -199,13 +200,13 @@ impl Negamax {
         }
 
         if depth == 0 {
-            let mut control =
-                quiescence::SearchControl::new(&mut self.nodes, context.deadline, self.node_limit);
+            let mut limits =
+                QuiescenceLimits::new(&mut self.nodes, context.deadline, self.node_limit);
             let score = quiescence::search(
                 position,
                 context.move_generator,
                 context.accumulator,
-                &mut control,
+                &mut limits,
                 ply,
                 alpha,
                 beta,
