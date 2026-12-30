@@ -295,8 +295,6 @@ mod tests {
 
 #[cfg(test)]
 mod integration_tests {
-    use std::time::Duration;
-
     use chess_kit_engine::{DefaultEngine, EngineConfig};
     use chess_kit_primitives::Square;
 

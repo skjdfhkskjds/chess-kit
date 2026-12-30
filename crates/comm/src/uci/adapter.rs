@@ -300,11 +300,10 @@ mod tests {
 mod hash_tests {
     use std::io::Cursor;
 
-    use crate::uci::run_with_io;
-
     use chess_kit_engine::{DefaultEngine, EngineConfig};
 
     use super::*;
+    use crate::uci::run_with_io;
 
     #[test]
     fn hash_negotiation_and_game_boundary_are_enforced() {
