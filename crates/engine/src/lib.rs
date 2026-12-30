@@ -106,3 +106,15 @@ pub struct NodeSearchOutcome {
     pub nodes: u64,
     pub elapsed: Duration,
 }
+
+impl From<SearchOutcome> for NodeSearchOutcome {
+    /// @impl: From::from
+    fn from(result: SearchOutcome) -> Self {
+        Self {
+            best_move: result.best_move,
+            nodes: result.nodes,
+            elapsed: result.elapsed,
+            completed: Some(result),
+        }
+    }
+}

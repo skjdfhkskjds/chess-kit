@@ -205,12 +205,16 @@ dependencies = [
 name = "chess-kit-bench"
 version = "0.1.0"
 dependencies = [
+ "chess-kit-arena",
  "chess-kit-attack-table",
  "chess-kit-engine",
  "chess-kit-eval",
  "chess-kit-movegen",
  "chess-kit-position",
  "chess-kit-primitives",
+ "chess-kit-stats",
+ "serde",
+ "serde_json",
  "sha2",
 ]
 

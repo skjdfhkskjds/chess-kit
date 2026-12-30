@@ -1,4 +1,4 @@
-use chess_kit_engine::{Engine, PositionBase, SearchLimits, SearchOutcome};
+use chess_kit_engine::{Engine, NodeSearchOutcome, PositionBase, SearchLimits};
 use chess_kit_primitives::{Move, SearchDepth, Sides};
 
 use crate::{GameReferee, Player, Referee, Termination};
@@ -33,7 +33,7 @@ impl<E: Engine> Player for EnginePlayer<E> {
             .map_err(|e| e.to_string())?;
         Ok(PlayerReply {
             mv: result.best_move,
-            telemetry: Some(result),
+            telemetry: Some(result.into()),
         })
     }
 }
@@ -44,7 +44,7 @@ impl<E: Engine> Player for EnginePlayer<E> {
 #[derive(Clone, Debug)]
 pub struct PlayerReply {
     pub mv: Option<Move>,
-    pub telemetry: Option<SearchOutcome>,
+    pub telemetry: Option<NodeSearchOutcome>,
 }
 
 /// `PlyRecord` records the canonical move and optional measurements.
@@ -53,7 +53,7 @@ pub struct PlayerReply {
 #[derive(Clone, Debug)]
 pub struct PlyRecord {
     pub mv: Move,
-    pub telemetry: Option<SearchOutcome>,
+    pub telemetry: Option<NodeSearchOutcome>,
 }
 
 /// `GameRecord` retains everything necessary to replay a completed game.

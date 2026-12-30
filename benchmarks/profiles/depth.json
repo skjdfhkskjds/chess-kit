@@ -1,0 +1,13 @@
+{
+  "baseline": "psqt",
+  "candidate": "noop",
+  "seed": 42,
+  "games": 4,
+  "hash_mb": 1,
+  "memory_mb": 64,
+  "maximum_plies": 1000,
+  "depth": 2,
+  "nodes": null,
+  "openings": "benchmarks/openings/development-v1.tsv",
+  "reserved": "benchmarks/openings/reserved-v1.tsv"
+}
