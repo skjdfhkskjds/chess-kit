@@ -1,0 +1,9 @@
+quality-v1	chess-kit synthetic examples	CC0-1.0	-	-
+split	game	phase	theme	result	reference	fen
+train	a	endgame	pawn	1-0	-	4k3/8/8/8/4P3/8/8/4K3 w - - 0 1
+train	b	endgame	rook	0-1	-	4k2r/8/8/8/8/8/8/4K3 w - - 0 1
+train	c	endgame	pawn	1/2-1/2	-	4k3/8/8/3p4/8/8/8/4K3 b - - 0 1
+train	d	opening	development	1/2-1/2	-	rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
+test	e	endgame	queen	1-0	-	4k3/8/8/8/8/8/8/3QK3 b - - 0 1
+test	f	endgame	pawn	0-1	-	6k1/8/8/8/8/3p4/8/7K w - - 0 1
+test	g	opening	development	1/2-1/2	-	rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1
