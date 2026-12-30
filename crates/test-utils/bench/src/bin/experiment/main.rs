@@ -8,15 +8,24 @@ use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::result::Result as StdResult;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use chess_kit_arena::{
-    DefaultOpeningSchedule, OpeningSchedule, ScheduledGame, parse_openings, write_schedule,
+    DefaultOpeningSchedule, DefaultPairExecutor, OpeningSchedule, PairExecutor, ScheduledGame,
+    parse_openings, write_schedule,
 };
 use chess_kit_bench::{BUILD, cpu_model, file_digest};
 use chess_kit_primitives::SearchDepth;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use signal_hook::{
+    consts::{SIGINT, SIGTERM},
+    flag,
+};
 
 use crate::analysis::Analysis;
 use crate::store::{load, save};
@@ -39,6 +48,8 @@ struct Profile {
     games: usize,
     hash_mb: usize,
     memory_mb: usize,
+    #[serde(default = "one_worker")]
+    workers: usize,
     maximum_plies: usize,
     depth: i8,
     nodes: Option<NonZeroU64>,
@@ -59,13 +70,20 @@ struct Manifest {
     suite_sha256: [String; 2],
 }
 
+fn one_worker() -> usize {
+    1
+}
+
 fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
 fn schedule(p: &Profile, suites: &[String; 2]) -> Result<Vec<ScheduledGame>> {
-    if !(1..=4096).contains(&p.hash_mb) || 2 * p.hash_mb > p.memory_mb {
-        return Err("two positive hash tables must fit the memory budget".into());
+    if !(1..=128).contains(&p.workers) {
+        return Err("workers must be in 1..=128".into());
+    }
+    if !(1..=4096).contains(&p.hash_mb) || 2 * p.hash_mb * p.workers > p.memory_mb {
+        return Err("two positive hash tables per worker must fit the memory budget".into());
     }
     if !(1..=10_000).contains(&p.maximum_plies) {
         return Err("maximum_plies must be in 1..=10000".into());
@@ -118,20 +136,52 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
     store::write(&dir.join("schedule.tsv"), &order(&games)?)?;
 
     let mut analysis = Analysis::new(&manifest.profile)?;
-    for pair in games.chunks_exact(2) {
-        let result = game::execute(dir, &manifest.profile, pair)?;
-        analysis.add(pair[0].pair_id, result)?;
-        if analysis.stopped() {
-            break;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    for signal in [SIGINT, SIGTERM] {
+        flag::register(signal, cancelled.clone()).map_err(|e| e.to_string())?;
+    }
+    let pairs = games.chunks_exact(2).collect::<Vec<_>>();
+    let report = DefaultPairExecutor::execute(
+        &pairs,
+        manifest.profile.workers,
+        &cancelled,
+        |pair| game::execute(dir, &manifest.profile, pair),
+        |pair, result| {
+            analysis.add(pair[0].pair_id, result)?;
+            Ok(!analysis.stopped())
+        },
+        |_, _| {},
+    )?;
+    save(
+        &dir.join("workers.json"),
+        &json!({
+            "consumed": report.consumed,
+            "dispatched": report.dispatched,
+            "excluded": report.excluded,
+            "errors": report.errors,
+            "cancelled": report.cancelled,
+        }),
+    )?;
+    if report.cancelled || cancelled.load(Ordering::Acquire) || !report.errors.is_empty() {
+        return Err("worker failure or cancellation, see workers.json".into());
+    }
+    for index in report.excluded {
+        for game in [2 * index, 2 * index + 1] {
+            fs::rename(
+                dir.join(format!("game-{game}.json")),
+                dir.join(format!("excluded-{game}.json")),
+            )
+            .map_err(|e| e.to_string())?;
         }
     }
 
     let summary = analysis.summary(&manifest.profile)?;
     save(&dir.join("summary.json"), &summary)?;
-    save(
-        &dir.join("complete.json"),
-        &store::seal(dir, analysis.games())?,
-    )?;
+    let seal = store::seal(dir, analysis.games())?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err("cancelled before completion".into());
+    }
+    save(&dir.join("complete.json"), &seal)?;
     Ok(summary)
 }
 

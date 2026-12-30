@@ -36,9 +36,19 @@ pub(super) fn seal(dir: &Path, games: usize) -> Result<Value> {
         "schedule.tsv",
         "summary.json",
     ];
+    // Original serial archives have no worker diagnostics.
+    let mut diagnostics = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("excluded-") || name == "workers.json" {
+            diagnostics.push(name.into_owned());
+        }
+    }
     for name in fixed
         .into_iter()
         .map(String::from)
+        .chain(diagnostics)
         .chain((0..games).map(|i| format!("game-{i}.json")))
     {
         let hash = file_digest(&dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;

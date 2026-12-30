@@ -1,5 +1,8 @@
 mod game;
 mod openings;
+mod workers;
+
+use std::sync::atomic::AtomicBool;
 
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
@@ -19,6 +22,45 @@ pub use game::{GameFailure, GameRecord, PlayerReply, PlyRecord, play_game, repla
 pub use openings::DefaultOpeningSchedule;
 pub use openings::parse_openings;
 pub use openings::write_schedule;
+
+pub use workers::DefaultPairExecutor;
+pub use workers::WorkerSummary;
+
+/// `PairExecutor` executes complete pairs and consumes their results in order.
+///
+/// @trait
+pub trait PairExecutor {
+    /// `execute` bounds work and retained results to one window of workers.
+    ///
+    /// A false consumer result ends sampling after that pair. Running work is
+    /// joined and surplus results are delivered to the exclusion callback.
+    /// Cancellation is cooperative between windows; local calls must return
+    /// before the executor can finish. A worker panic becomes an error.
+    /// Consumer errors invalidate the run; the consumer owns persistence of
+    /// the value it received. Callbacks must not panic.
+    ///
+    /// @param: inputs - realized schedule in canonical pair order
+    /// @param: workers - positive concurrency cap
+    /// @param: cancellation - externally owned cooperative stop signal
+    /// @param: work - isolated pair execution
+    /// @param: consume - ordered result persistence and stopping decision
+    /// @param: surplus - persistence of dispatched but excluded results
+    /// @return: consumed prefix and diagnostics, or invalid worker configuration
+    fn execute<T, R, W, C, S>(
+        inputs: &[T],
+        workers: usize,
+        cancellation: &AtomicBool,
+        work: W,
+        consume: C,
+        surplus: S,
+    ) -> Result<WorkerSummary, String>
+    where
+        T: Sync,
+        R: Send,
+        W: Fn(&T) -> Result<R, String> + Sync,
+        C: FnMut(&T, R) -> Result<bool, String>,
+        S: FnMut(&T, Result<R, String>);
+}
 
 /// `Opening` retains the source base and complete legal move prefix.
 ///
