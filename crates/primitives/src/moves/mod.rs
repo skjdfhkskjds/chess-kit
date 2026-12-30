@@ -148,7 +148,7 @@ impl Display for Move {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Square::*;
+    use crate::Square::{A2, A4, A7, A8, B7, B8, D6, E1, E5, G1};
 
     #[test]
     fn new_sets_from_to_and_default_type() {
