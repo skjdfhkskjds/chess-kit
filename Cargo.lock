@@ -290,6 +290,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "chess-kit-stats"
+version = "0.1.0"
+
+[[package]]
 name = "chess-kit-transposition"
 version = "0.1.0"
 dependencies = [
