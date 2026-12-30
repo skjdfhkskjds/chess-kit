@@ -1,9 +1,10 @@
+use std::num::NonZeroU64;
 use std::time::Instant;
 
 use chess_kit_eval::{Accumulator, EvalState};
 use chess_kit_movegen::MoveGenerator;
 use chess_kit_position::{PositionAttacks, PositionMoves, PositionView};
-use chess_kit_primitives::Depth;
+use chess_kit_primitives::{Depth, Move, MoveList};
 use chess_kit_transposition::TranspositionTable;
 
 use crate::{IterativeSearchResult, Negamax, SearchNode, SearchResult, negamax::SearchStatus};
@@ -143,19 +144,19 @@ where
 /// quiescence entries, count once. Legal fallback enumeration is uncharged.
 #[derive(Debug)]
 pub struct BoundedSearchResult {
-    pub best_move: Option<chess_kit_primitives::Move>,
+    pub best_move: Option<Move>,
     pub completed: Option<IterativeSearchResult>,
     pub nodes: u64,
 }
 
-/// `NodeLimits` applies all three constraints to a single search.
+/// `SearchLimits` applies all three constraints to a single search.
 ///
 /// @type
 #[derive(Clone, Copy, Debug)]
-pub struct NodeLimits {
+pub struct SearchLimits {
     pub maximum_depth: Depth,
     pub deadline: Option<Instant>,
-    pub budget: std::num::NonZeroU64,
+    pub budget: NonZeroU64,
 }
 
 /// `iterative_deepening_bounded` observes a positive cumulative node cap and
@@ -166,7 +167,7 @@ pub fn iterative_deepening_bounded<M, P, A, E, T>(
     move_generator: &M,
     transposition_table: &mut T,
     accumulator: &mut A,
-    limits: NodeLimits,
+    limits: SearchLimits,
 ) -> BoundedSearchResult
 where
     M: MoveGenerator,
@@ -175,13 +176,13 @@ where
     E: EvalState,
     T: TranspositionTable<SearchNode>,
 {
-    let NodeLimits {
+    let SearchLimits {
         maximum_depth,
         deadline,
         budget,
     } = limits;
     assert!(maximum_depth > 0);
-    let mut legal = chess_kit_primitives::MoveList::new();
+    let mut legal = MoveList::new();
     move_generator.generate_legal_moves(position, &mut legal);
     let mut best_move = legal.as_slice().first().copied();
     let mut completed = None;
