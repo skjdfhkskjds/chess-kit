@@ -1,5 +1,6 @@
 use std::num::NonZeroU64;
 use std::path::Path;
+use std::time::Duration;
 
 use chess_kit_arena::{
     GameRecord, GameReferee, Player, PlayerReply, PlyRecord, Referee, ScheduledGame, Termination,
@@ -21,6 +22,30 @@ struct Local<E: Engine> {
 }
 
 impl<E: Engine> Player for Local<E> {
+    /// @impl: Player::choose_timed
+    fn choose_timed(
+        &mut self,
+        fen: &str,
+        history: &[Move],
+        depth: SearchDepth,
+        remaining: [Duration; 2],
+        increment: Duration,
+    ) -> Result<PlayerReply> {
+        self.engine
+            .set_position(PositionBase::Fen(fen.into()), history)
+            .map_err(|e| e.to_string())?;
+        let mut limits = SearchLimits::depth(depth);
+        limits.white_time = Some(remaining[0]);
+        limits.black_time = Some(remaining[1]);
+        limits.white_increment = Some(increment);
+        limits.black_increment = Some(increment);
+        let r = self.engine.search(&limits).map_err(|e| e.to_string())?;
+        Ok(PlayerReply {
+            mv: r.best_move,
+            telemetry: Some(r.into()),
+        })
+    }
+
     /// @impl: Player::name
     fn name(&self) -> &str {
         self.id
@@ -114,6 +139,10 @@ fn termination(reason: Termination) -> &'static str {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawGame {
+    #[serde(default)]
+    clocks: Vec<([u64; 2], u64)>,
+    #[serde(default)]
+    flagged: bool,
     pair_id: u64,
     candidate_white: bool,
     opening_id: String,
@@ -127,6 +156,8 @@ struct RawGame {
 impl RawGame {
     fn record(game: &ScheduledGame, record: &GameRecord) -> Self {
         Self {
+            clocks: Vec::new(),
+            flagged: false,
             pair_id: game.pair_id,
             candidate_white: game.candidate_white,
             opening_id: game.opening.id.clone(),
@@ -179,13 +210,63 @@ impl RawGame {
             });
         }
 
-        let reason = referee.termination().ok_or("incomplete game")?;
         let winner = match self.winner.as_deref() {
             Some("white") => Some(Sides::White),
             Some("black") => Some(Sides::Black),
             None => None,
             _ => return Err("unknown winner".into()),
         };
+        if let Some(initial) = p.clock_ms {
+            let mut r = Referee::from_fen(&game.opening.fen, &game.opening.moves)?;
+            let mut evidence = Vec::new();
+            for (i, (before, elapsed)) in self.clocks.iter().enumerate() {
+                let mv = plies.get(i).map(|p| p.mv);
+                evidence.push(chess_kit_arena::ClockEvidence {
+                    side: r.turn(),
+                    before: before.map(Duration::from_nanos),
+                    elapsed: Duration::from_nanos(*elapsed),
+                    reply: PlayerReply {
+                        mv,
+                        telemetry: None,
+                    },
+                });
+                if let Some(mv) = mv {
+                    r.play(mv)?;
+                }
+            }
+            let reason = referee.termination();
+            let expected = if self.flagged {
+                "time_forfeit"
+            } else {
+                reason.map(termination).ok_or("incomplete game")?
+            };
+            if self.termination != expected {
+                return Err("termination mismatch".into());
+            }
+            let timed = chess_kit_arena::TimedGame {
+                control: chess_kit_arena::ClockControl {
+                    initial: Duration::from_millis(initial),
+                    increment: Duration::from_millis(p.increment_ms),
+                },
+                record: GameRecord {
+                    players: self.players.clone(),
+                    fen: game.opening.fen.clone(),
+                    opening: game.opening.moves.clone(),
+                    depth: game.depth,
+                    plies,
+                    termination: reason,
+                    winner: if self.flagged { None } else { winner },
+                },
+                clocks: evidence,
+                flagged: self.flagged.then_some(r.turn()),
+                winner,
+            };
+            chess_kit_arena::replay_timed(&timed)?;
+            return Ok(outcome(winner, game.candidate_white));
+        } else if self.flagged || !self.clocks.is_empty() {
+            return Err("unexpected clocks".into());
+        }
+        let reason = referee.termination().ok_or("incomplete game")?;
         if self.termination != termination(reason) {
             return Err("recorded game result differs from replay".into());
         }
@@ -219,6 +300,42 @@ fn play(p: &Profile, game: &ScheduledGame, dir: &Path) -> Result<RawGame> {
     } else {
         (&mut baseline, &mut candidate)
     };
+    if let Some(initial) = p.clock_ms {
+        let timed = chess_kit_arena::play_timed(
+            white.as_mut(),
+            black.as_mut(),
+            &game.opening.fen,
+            &game.opening.moves,
+            game.depth,
+            p.maximum_plies,
+            chess_kit_arena::ClockControl {
+                initial: Duration::from_millis(initial),
+                increment: Duration::from_millis(p.increment_ms),
+            },
+        )
+        .or_else(|failure| {
+            write_failure(dir, game, &failure)?;
+            Err(failure.reason)
+        })?;
+        chess_kit_arena::replay_timed(&timed)?;
+        let mut raw = RawGame::record(game, &timed.record);
+        raw.clocks = timed
+            .clocks
+            .iter()
+            .map(|c| {
+                (
+                    c.before.map(|d| d.as_nanos() as u64),
+                    c.elapsed.as_nanos() as u64,
+                )
+            })
+            .collect();
+        raw.flagged = timed.flagged.is_some();
+        raw.winner = timed.winner.map(|c| color(c).into());
+        if raw.flagged {
+            raw.termination = "time_forfeit".into();
+        }
+        return Ok(raw);
+    }
     match play_game(
         white.as_mut(),
         black.as_mut(),
@@ -232,19 +349,28 @@ fn play(p: &Profile, game: &ScheduledGame, dir: &Path) -> Result<RawGame> {
             Ok(RawGame::record(game, &record))
         }
         Err(failure) => {
-            store::save(
-                &dir.join(format!("failure-{}.json", game.pair_id)),
-                &json!({
-                    "reason":failure.reason,"side":failure.side.map(color),
-                    "attempted":failure.attempted.as_ref().map(|reply| json!({
-                        "move": reply.mv.map(|mv| mv.to_string()),
-                        "measurements": reply.telemetry.as_ref().map(Measurement::from)
-                    })),"partial":RawGame::record(game,&failure.record)
-                }),
-            )?;
+            write_failure(dir, game, &failure)?;
             Err(failure.reason)
         }
     }
+}
+
+fn write_failure(
+    dir: &Path,
+    game: &ScheduledGame,
+    failure: &chess_kit_arena::GameFailure,
+) -> Result<()> {
+    store::save(
+        &dir.join(format!("failure-{}.json", game.pair_id)),
+        &json!({
+            "reason":failure.reason,"side":failure.side.map(color),
+            "attempted":failure.attempted.as_ref().map(|reply| json!({
+                "move": reply.mv.map(|mv| mv.to_string()),
+                "measurements": reply.telemetry.as_ref().map(Measurement::from)
+            })),"partial":RawGame::record(game,&failure.record)
+        }),
+    )?;
+    Ok(())
 }
 
 fn process(dir: &Path, p: &Profile, pair: &[ScheduledGame], live: bool) -> Result<[Outcome; 2]> {

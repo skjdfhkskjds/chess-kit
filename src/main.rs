@@ -20,7 +20,17 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let engine = DefaultEngine::new(EngineConfig::new(UCI_TRANSPOSITION_TABLE_SIZE_MB))?;
+    // Launchers can avoid allocating the full default table before UCI negotiation.
+    let size = match std::env::var("CHESS_KIT_HASH_MB") {
+        Ok(value) => value.parse::<usize>()?,
+        Err(std::env::VarError::NotPresent) => UCI_TRANSPOSITION_TABLE_SIZE_MB,
+        Err(error) => return Err(error.into()),
+    };
+    if !(1..=4096).contains(&size) {
+        return Err("CHESS_KIT_HASH_MB must be between 1 and 4096".into());
+    }
+
+    let engine = DefaultEngine::new(EngineConfig::new(size))?;
     let mut adapter = UciAdapter::new(engine, DEFAULT_UCI_SEARCH_DEPTH);
     chess_kit::comm::uci::run(&mut adapter)?;
     Ok(())

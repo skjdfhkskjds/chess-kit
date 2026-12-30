@@ -49,6 +49,13 @@ where
     /// @side-effects: may write output and modify engine state
     pub(super) fn handle(&mut self, command: Command) -> io::Result<CommandFlow> {
         match command {
+            Command::SetHash(size) => {
+                if self.engine.hash_size_mb().is_none() {
+                    self.write_error("Hash is unsupported")?;
+                } else if let Err(error) = self.engine.set_hash(size) {
+                    self.write_error(error)?;
+                }
+            }
             Command::Uci => self.handle_uci()?,
             Command::Debug(enabled) => self.handle_debug(enabled),
             Command::IsReady => self.handle_is_ready()?,
@@ -71,6 +78,12 @@ where
     fn handle_uci(&mut self) -> io::Result<()> {
         writeln!(self.writer, "id name {}", sanitize(self.engine.name()))?;
         writeln!(self.writer, "id author {}", sanitize(self.engine.author()))?;
+        if let Some(size) = self.engine.hash_size_mb() {
+            writeln!(
+                self.writer,
+                "option name Hash type spin default {size} min 1 max 4096"
+            )?;
+        }
         writeln!(self.writer, "uciok")
     }
 
