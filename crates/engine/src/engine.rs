@@ -15,26 +15,32 @@ use crate::{
 };
 
 type EnginePosition = DefaultPosition<DefaultAttackTable>;
+
 type EngineMoveGenerator = DefaultMoveGenerator<DefaultAttackTable>;
-type EngineAccumulator = DefaultAccumulator<PSQTEvalState>;
+
 type EngineTranspositionTable = DefaultTranspositionTable<SearchNode>;
 
-/// `DefaultEngine` is the composed, protocol-agnostic chess engine session
+/// `DefaultEngine` preserves the PSQT session used by existing clients.
+///
+/// @type
+pub type DefaultEngine = EngineSession<PSQTEvalState>;
+
+/// `EngineSession` is the composed, protocol-agnostic chess engine session
 ///
 /// It owns the live position, evaluation accumulator, transposition table, and
 /// search algorithm. Presentation layers should call this API rather than
 /// wiring toolkit crates themselves
 ///
 /// @type
-pub struct DefaultEngine {
+pub struct EngineSession<E: EvalState> {
     position: EnginePosition,
     move_generator: EngineMoveGenerator,
-    accumulator: EngineAccumulator,
+    accumulator: DefaultAccumulator<E>,
     transposition_table: EngineTranspositionTable,
     search: Negamax,
 }
 
-impl DefaultEngine {
+impl<E: EvalState> EngineSession<E> {
     /// new creates an engine at the standard starting position
     ///
     /// @param: configuration - construction-time engine settings
@@ -95,7 +101,7 @@ impl DefaultEngine {
     fn build_position(
         base: PositionBase,
         moves: &[Move],
-    ) -> Result<(EnginePosition, EngineAccumulator), EngineError> {
+    ) -> Result<(EnginePosition, DefaultAccumulator<E>), EngineError> {
         let fen = match &base {
             PositionBase::StartPos => Fen::default(),
             PositionBase::Fen(fen) => Fen::try_from(fen.as_str())
@@ -103,8 +109,8 @@ impl DefaultEngine {
         };
 
         let mut position = EnginePosition::from(Setup::from(fen));
-        let eval = PSQTEvalState::from_position(&position);
-        let mut accumulator = EngineAccumulator::new();
+        let eval = E::from_position(&position);
+        let mut accumulator = DefaultAccumulator::<E>::new();
         accumulator.push(eval);
         let move_generator = EngineMoveGenerator::new();
 
@@ -119,7 +125,7 @@ impl DefaultEngine {
     }
 }
 
-impl Engine for DefaultEngine {
+impl<E: EvalState> Engine for EngineSession<E> {
     /// @impl: Engine::name
     fn name(&self) -> &str {
         self.name()
@@ -214,7 +220,7 @@ fn time_limit(limits: &SearchLimits, side: Sides) -> Option<Duration> {
     Some(desired.min(remaining.saturating_sub(reserve)))
 }
 
-impl PositionProvider for DefaultEngine {
+impl<E: EvalState> PositionProvider for EngineSession<E> {
     /// @impl: PositionProvider::position
     fn position(&self) -> PositionSnapshot {
         PositionSnapshot::from(&self.position)
@@ -389,5 +395,113 @@ mod tests {
             snapshot.piece_at(Square::E1),
             Some((Sides::White, Pieces::King))
         );
+    }
+}
+
+#[cfg(test)]
+mod evaluator_tests {
+    use chess_kit_eval::NoOpEvalState;
+    use chess_kit_primitives::Square;
+
+    use super::*;
+
+    #[test]
+    fn default_session_preserves_depth_three_reference_moves_and_scores() {
+        // Recorded on a595265 with a fresh 1 MiB table per position.
+        for (base, from, to, score) in [
+            (PositionBase::StartPos, Square::E2, Square::E4, 60),
+            (
+                PositionBase::Fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2".into()),
+                Square::E1,
+                Square::D2,
+                50,
+            ),
+        ] {
+            let mut engine = DefaultEngine::new(EngineConfig::new(1)).unwrap();
+            engine.set_position(base, &[]).unwrap();
+            let result = engine
+                .search(&SearchLimits::depth(SearchDepth::new(3).unwrap()))
+                .unwrap();
+            assert_eq!(result.best_move, Some(Move::new(from, to)));
+            assert_eq!(result.score, score);
+        }
+    }
+
+    fn check_session<E: EvalState>() -> i32 {
+        let mut session = EngineSession::<E>::new(EngineConfig::new(1)).unwrap();
+        let limits = SearchLimits::depth(SearchDepth::new(2).unwrap());
+        let before = session.search(&limits).unwrap();
+
+        session
+            .set_position(PositionBase::StartPos, &[Move::new(Square::E2, Square::E4)])
+            .unwrap();
+        session.play(Move::new(Square::D7, Square::D5)).unwrap();
+        session.play(Move::new(Square::E4, Square::D5)).unwrap();
+        let score = session.accumulator.latest_mut().score();
+        assert_eq!(score, E::from_position(&session.position).score());
+
+        session.search(&limits).unwrap();
+        session.new_game().unwrap();
+        let after = session.search(&limits).unwrap();
+        assert_eq!(
+            (before.best_move, before.score, before.nodes),
+            (after.best_move, after.score, after.nodes)
+        );
+        score
+    }
+
+    #[test]
+    fn sessions_select_their_own_evaluator_and_reset_between_games() {
+        assert_eq!(check_session::<NoOpEvalState>(), 0);
+        assert_ne!(check_session::<PSQTEvalState>(), 0);
+    }
+
+    fn check_line<E: EvalState>(base: PositionBase, first: Option<MoveType>, mut seed: u64) {
+        let mut session = EngineSession::<E>::new(EngineConfig::new(1)).unwrap();
+        session.set_position(base, &[]).unwrap();
+        let mut history = Vec::new();
+
+        for ply in 0..64 {
+            let legal = session.legal_moves();
+            if legal.is_empty() {
+                break;
+            }
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let mv = match (ply, first) {
+                (0, Some(kind)) => legal.into_iter().find(|mv| mv.type_of() == kind).unwrap(),
+                _ => legal[(seed >> 32) as usize % legal.len()],
+            };
+            session.play(mv).unwrap();
+            history.push(mv);
+            assert_eq!(
+                session.accumulator.latest_mut().score(),
+                E::from_position(&session.position).score()
+            );
+        }
+
+        while let Some(mv) = history.pop() {
+            session.position.undo(mv);
+            session.accumulator.pop();
+            assert_eq!(
+                session.accumulator.latest_mut().score(),
+                E::from_position(&session.position).score()
+            );
+        }
+    }
+
+    #[test]
+    fn incremental_and_restored_scores_match_full_rebuilds() {
+        for (fen, kind) in [
+            ("4k3/8/8/8/8/8/8/4K2R w K - 0 1", MoveType::Castle),
+            ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", MoveType::EnPassant),
+            ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", MoveType::Promotion),
+        ] {
+            check_line::<PSQTEvalState>(PositionBase::Fen(fen.into()), Some(kind), 42);
+        }
+
+        for seed in 0..8 {
+            check_line::<PSQTEvalState>(PositionBase::StartPos, None, seed);
+            check_line::<NoOpEvalState>(PositionBase::StartPos, None, seed);
+        }
     }
 }
