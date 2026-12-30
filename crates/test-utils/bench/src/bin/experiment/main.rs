@@ -42,6 +42,8 @@ struct Profile {
     maximum_plies: usize,
     depth: i8,
     nodes: Option<NonZeroU64>,
+    #[serde(default)]
+    sprt: Option<analysis::SprtProfile>,
     openings: PathBuf,
     reserved: PathBuf,
 }
@@ -69,6 +71,7 @@ fn schedule(p: &Profile, suites: &[String; 2]) -> Result<Vec<ScheduledGame>> {
         return Err("maximum_plies must be in 1..=10000".into());
     }
 
+    let _ = Analysis::new(p)?;
     let depth = SearchDepth::new(p.depth).map_err(|_| "invalid depth")?;
     DefaultOpeningSchedule.schedule(
         &parse_openings(&suites[0])?,
@@ -118,11 +121,17 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
     for pair in games.chunks_exact(2) {
         let result = game::execute(dir, &manifest.profile, pair)?;
         analysis.add(pair[0].pair_id, result)?;
+        if analysis.stopped() {
+            break;
+        }
     }
 
     let summary = analysis.summary(&manifest.profile)?;
     save(&dir.join("summary.json"), &summary)?;
-    save(&dir.join("complete.json"), &store::seal(dir, games.len())?)?;
+    save(
+        &dir.join("complete.json"),
+        &store::seal(dir, analysis.games())?,
+    )?;
     Ok(summary)
 }
 
@@ -144,13 +153,40 @@ fn replay(dir: &Path) -> Result<Value> {
     if order(&games)? != store::read(&dir.join("schedule.tsv"))?.as_bytes() {
         return Err("schedule differs from the declared experiment".into());
     }
-    let seal: Value = load(&dir.join("complete.json"))?;
-    if seal != store::seal(dir, games.len())? {
+    let mut seal: Value = load(&dir.join("complete.json"))?;
+    // Original schema-one fixed samples always ran the entire schedule.
+    if p.sprt.is_none() && seal.is_object() && seal.get("games").is_none() {
+        seal["games"] = games.len().into();
+    }
+    let played = seal["games"]
+        .as_u64()
+        .ok_or("missing completed game count")? as usize;
+    if played == 0 || played > games.len() || !played.is_multiple_of(2) {
+        return Err("invalid completed game count".into());
+    }
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let name = entry.map_err(|e| e.to_string())?.file_name();
+        let name = name.to_string_lossy();
+        if let Some(index) = name
+            .strip_prefix("game-")
+            .and_then(|n| n.strip_suffix(".json"))
+            && index
+                .parse::<usize>()
+                .map_err(|_| "invalid game filename")?
+                >= played
+        {
+            return Err("game record beyond declared stopping point".into());
+        }
+    }
+    if seal != store::seal(dir, played)? {
         return Err("invalid run seal".into());
     }
 
     let mut analysis = Analysis::new(p)?;
-    for pair in games.chunks_exact(2) {
+    for pair in games[..played].chunks_exact(2) {
+        if analysis.stopped() {
+            return Err("records after sequential stop".into());
+        }
         let result = game::replay(dir, p, pair)?;
         analysis.add(pair[0].pair_id, result)?;
     }
