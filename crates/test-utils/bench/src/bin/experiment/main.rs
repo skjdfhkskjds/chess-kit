@@ -7,6 +7,7 @@ use std::fs;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::result::Result as StdResult;
 
 use chess_kit_arena::{
     DefaultOpeningSchedule, OpeningSchedule, ScheduledGame, parse_openings, write_schedule,
@@ -20,7 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::analysis::Analysis;
 use crate::store::{load, save};
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = StdResult<T, String>;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

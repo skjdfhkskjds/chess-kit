@@ -5,7 +5,9 @@ use chess_kit_arena::{
     GameRecord, GameReferee, Player, PlayerReply, PlyRecord, Referee, ScheduledGame, Termination,
     play_game, replay_game,
 };
-use chess_kit_engine::{Engine, EngineConfig, EngineSession, PositionBase, SearchLimits};
+use chess_kit_engine::{
+    Engine, EngineConfig, EngineSession, NodeSearchOutcome, PositionBase, SearchLimits,
+};
 use chess_kit_eval::{NoOpEvalState, PSQTEvalState};
 use chess_kit_primitives::{Move, SearchDepth, Sides};
 use chess_kit_stats::Outcome;
@@ -82,9 +84,9 @@ struct Measurement {
     score: Option<i32>,
 }
 
-impl From<&chess_kit_engine::NodeSearchOutcome> for Measurement {
+impl From<&NodeSearchOutcome> for Measurement {
     /// @impl: From::from
-    fn from(search: &chess_kit_engine::NodeSearchOutcome) -> Self {
+    fn from(search: &NodeSearchOutcome) -> Self {
         Self {
             nodes: search.nodes,
             elapsed_ns: search.elapsed.as_nanos(),
