@@ -1,9 +1,3 @@
-//! Protocol-agnostic chess engine session built from the toolkit crates.
-//!
-//! Presentation layers should be thin adapters over [`Engine`]. They own I/O,
-//! notation, and protocol shaping; this crate owns position setup, move
-//! application, and search.
-
 mod engine;
 mod error;
 mod threaded;
