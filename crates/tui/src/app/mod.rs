@@ -1,5 +1,3 @@
-//! Terminal application state and transitions.
-
 mod action;
 mod state;
 mod update;

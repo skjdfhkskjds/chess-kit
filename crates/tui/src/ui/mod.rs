@@ -1,5 +1,3 @@
-//! Immediate-mode terminal rendering.
-
 mod analysis;
 mod board;
 mod cell;

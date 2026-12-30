@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "xtask",
     "crates/macros",
     "crates/collections",
     "crates/comm",
