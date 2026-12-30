@@ -61,6 +61,16 @@ pub trait Engine {
     /// @side-effects: may modify engine search state
     fn search(&mut self, limits: &SearchLimits) -> Result<SearchOutcome, EngineError>;
 
+    /// `search_nodes` requests a strict positive node budget. Engines without
+    /// this capability report an error instead of ignoring the constraint.
+    fn search_nodes(
+        &mut self,
+        _limits: &SearchLimits,
+        _budget: std::num::NonZeroU64,
+    ) -> Result<NodeSearchOutcome, EngineError> {
+        Err(EngineError::new("node budgets are unsupported"))
+    }
+
     /// has_legal_moves reports whether the side to move has any legal reply
     ///
     /// @return: true when at least one legal move exists
@@ -78,4 +88,13 @@ pub trait PositionProvider {
     ///
     /// @return: current position snapshot
     fn position(&self) -> PositionSnapshot;
+}
+
+/// `NodeSearchOutcome` retains optional completed-iteration metadata.
+#[derive(Clone, Debug)]
+pub struct NodeSearchOutcome {
+    pub best_move: Option<Move>,
+    pub completed: Option<SearchOutcome>,
+    pub nodes: u64,
+    pub elapsed: std::time::Duration,
 }

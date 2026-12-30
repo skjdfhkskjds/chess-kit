@@ -1,9 +1,10 @@
 # Local SPRT testing
 
-The engine now implements the minimum UCI command set needed to start running
-automated matches. The current search is synchronous and iteratively deepens to
-a fixed target depth, so clock, node, and stop-aware search remain follow-up
-work before results should be treated as representative strength measurements.
+The UCI engine supports clock, depth and node limits. It processes commands
+synchronously, so a later `stop` cannot interrupt an active search. Verify
+time losses and engine errors before interpreting results. The commands below
+use an external runner. The local stats crate provides fixed-sample intervals
+and should not be used for sequential stopping.
 
 ## Prepare two engine versions
 

@@ -87,11 +87,13 @@ where
     fn search(&mut self, limits: &SearchLimits) -> Result<SearchResult, Self::Error> {
         let has_clock = limits.move_time.is_some()
             || (limits.white_time.is_some() && limits.black_time.is_some());
-        let maximum_depth = limits.depth.unwrap_or(if has_clock {
-            SearchDepth::MAX
-        } else {
-            self.default_search_depth
-        });
+        let maximum_depth = limits
+            .depth
+            .unwrap_or(if has_clock || limits.nodes.is_some() {
+                SearchDepth::MAX
+            } else {
+                self.default_search_depth
+            });
         let engine_limits = EngineSearchLimits {
             maximum_depth,
             move_time: limits.move_time,
@@ -101,6 +103,18 @@ where
             black_increment: limits.black_increment,
             moves_to_go: limits.moves_to_go,
         };
+        if let Some(nodes) = limits.nodes {
+            let budget = std::num::NonZeroU64::new(nodes)
+                .ok_or_else(|| EngineError::new("node budget must be positive"))?;
+            let outcome = self.engine.search_nodes(&engine_limits, budget)?;
+            let mut result = SearchResult::new(outcome.best_move.map(super::UciMove::from));
+            if let Some(completed) = outcome.completed {
+                result.info = super::SearchInfo::from(&completed);
+            }
+            result.info.nodes = Some(outcome.nodes);
+            result.info.elapsed = Some(outcome.elapsed);
+            return Ok(result);
+        }
         let outcome = self.engine.search(&engine_limits)?;
         Ok(SearchResult::from(outcome))
     }
@@ -119,6 +133,7 @@ mod tests {
     #[derive(Default)]
     struct TestEngine {
         positions: Vec<(PositionBase, Vec<Move>)>,
+        budget: Option<(u64, EngineSearchLimits)>,
     }
 
     impl Engine for TestEngine {
@@ -150,6 +165,20 @@ mod tests {
                 score: 15,
                 nodes: 23,
                 elapsed: Duration::from_millis(4),
+            })
+        }
+
+        fn search_nodes(
+            &mut self,
+            limits: &EngineSearchLimits,
+            budget: std::num::NonZeroU64,
+        ) -> Result<chess_kit_engine::NodeSearchOutcome, EngineError> {
+            self.budget = Some((budget.get(), *limits));
+            Ok(chess_kit_engine::NodeSearchOutcome {
+                best_move: Some(Move::new(Square::E2, Square::E4)),
+                completed: None,
+                nodes: budget.get(),
+                elapsed: Duration::ZERO,
             })
         }
 
@@ -198,5 +227,41 @@ mod tests {
             .unwrap();
 
         assert_eq!(result.info.depth, Some(SearchDepth::MAX));
+    }
+    #[test]
+    fn node_budget_is_forwarded_without_fabricating_completed_metadata() {
+        let mut adapter = UciAdapter::new(TestEngine::default(), SearchDepth::new(4).unwrap());
+        let result = adapter
+            .search(&SearchLimits {
+                nodes: Some(1),
+                ..SearchLimits::default()
+            })
+            .unwrap();
+        assert_eq!(adapter.engine().budget.unwrap().0, 1);
+        assert_eq!(
+            adapter.engine().budget.unwrap().1.maximum_depth,
+            SearchDepth::MAX
+        );
+        assert_eq!(result.info.nodes, Some(1));
+        assert!(result.info.depth.is_none());
+        assert!(result.info.score_cp.is_none());
+        let error = adapter
+            .search(&SearchLimits {
+                nodes: Some(0),
+                ..SearchLimits::default()
+            })
+            .unwrap_err();
+        assert!(error.to_string().contains("positive"));
+        adapter
+            .search(&SearchLimits {
+                nodes: Some(20),
+                depth: Some(SearchDepth::new(2).unwrap()),
+                move_time: Some(Duration::ZERO),
+                ..SearchLimits::default()
+            })
+            .unwrap();
+        let (_, limits) = adapter.engine().budget.unwrap();
+        assert_eq!(limits.maximum_depth.get(), 2);
+        assert_eq!(limits.move_time, Some(Duration::ZERO));
     }
 }
