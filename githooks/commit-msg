@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+# Git writes MERGE_HEAD before asking for a merge commit message.
+if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+    exit 0
+fi
+
+exec scripts/ci/check-commit-messages.sh --message-file "$1"
