@@ -1,3 +1,5 @@
+mod game;
+
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
 use chess_kit_position::{
@@ -8,7 +10,44 @@ use chess_kit_primitives::{
     Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, Side, Sides, Square, White,
 };
 
+pub use game::EnginePlayer;
+
+pub use game::{GameFailure, GameRecord, PlayerReply, PlyRecord, play_game, replay_game};
+
+/// `Player` supplies moves for a complete authoritative history.
+/// Local players are trusted and cannot be forcibly interrupted.
+///
+/// @trait
+pub trait Player {
+    /// `name` identifies the player.
+    ///
+    /// @return: display name recorded for this color
+    fn name(&self) -> &str;
+
+    /// `reset` clears game state before a new game.
+    ///
+    /// @return: failure if the player cannot start a fresh game
+    /// @side-effects: clears prior search state
+    fn reset(&mut self) -> Result<(), String>;
+
+    /// `choose` searches the supplied root and complete move history.
+    ///
+    /// @param: fen - initial board before the opening prefix
+    /// @param: history - all validated moves including the opening
+    /// @param: depth - positive search depth limit
+    /// @return: proposed move with optional measurements, or player error
+    /// @side-effects: updates player state for this search
+    fn choose(
+        &mut self,
+        fen: &str,
+        history: &[chess_kit_primitives::Move],
+        depth: chess_kit_primitives::SearchDepth,
+    ) -> Result<PlayerReply, String>;
+}
+
 /// `Termination` records a reached game result. Claims are automatic match policy.
+///
+/// @type
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Termination {
     Checkmate,
@@ -22,6 +61,11 @@ pub enum Termination {
 ///
 /// @trait
 pub trait GameReferee {
+    /// `turn` identifies the side to move on the authoritative board.
+    ///
+    /// @return: side to move
+    fn turn(&self) -> Sides;
+
     /// `legal_moves` produces canonical move encodings.
     ///
     /// @return: legal moves for the side to move
@@ -134,6 +178,11 @@ impl Referee {
 }
 
 impl GameReferee for Referee {
+    /// @impl: GameReferee::turn
+    fn turn(&self) -> Sides {
+        self.position.turn()
+    }
+
     /// @impl: GameReferee::legal_moves
     fn legal_moves(&self) -> MoveList {
         let mut moves = MoveList::new();

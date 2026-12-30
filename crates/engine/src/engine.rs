@@ -4,7 +4,7 @@ use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_eval::{Accumulator, DefaultAccumulator, EvalState, PSQTEvalState};
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
 use chess_kit_position::{
-    DefaultPosition, Fen, PositionMoves, PositionSnapshot, PositionView, Setup,
+    DefaultPosition, Fen, PositionHistory, PositionMoves, PositionSnapshot, PositionView, Setup,
 };
 use chess_kit_primitives::{Move, MoveList, MoveType, SearchDepth, Sides};
 use chess_kit_search::{Negamax, SearchNode, iterative_deepening_until};
@@ -108,7 +108,18 @@ impl DefaultEngine {
         accumulator.push(eval);
         let move_generator = EngineMoveGenerator::new();
 
-        for requested_move in moves {
+        // Keep the last hundred plies for repetition checks and reserve
+        // stack space for search. The arena owns full adjudication history.
+        let retained_start = moves.len().saturating_sub(100);
+        for (index, requested_move) in moves.iter().enumerate() {
+            if index > 0 && index <= retained_start && (index % 100 == 0 || index == retained_start)
+            {
+                position.forget_history();
+                let latest = *accumulator.latest();
+                accumulator.reset();
+                accumulator.push(latest);
+            }
+
             let mv = find_legal_move(&move_generator, &position, *requested_move)?;
             let eval = accumulator.push_next();
             let delta = position.play_unchecked(mv);
