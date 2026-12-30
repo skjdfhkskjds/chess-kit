@@ -5,7 +5,7 @@ members = [
     "crates/comm",
     "crates/primitives",
     "crates/attack_table",
-    "crates/arena",
+    "crates/test-utils/arena",
     "crates/position",
     "crates/movegen",
     "crates/transposition",

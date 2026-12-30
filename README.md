@@ -12,7 +12,7 @@
 
 ## Modules
 
-- [arena](crates/arena): independent game adjudication for engine experiments
+- [arena](crates/test-utils/arena): independent game adjudication for engine experiments
 - [attack_table](crates/attack_table): attack table generation and lookup
 - [collections](crates/collections): custom collection types
 - [comm](crates/comm): communication protocols for chess engines
