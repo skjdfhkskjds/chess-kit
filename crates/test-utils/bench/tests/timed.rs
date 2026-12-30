@@ -1,12 +1,14 @@
 mod common;
 
+use serde_json::Value;
+
 use common::{Fixture, summary};
 
 #[test]
 fn timed_sample_replays_and_rejects_conflicting_limits() {
     let fixture = Fixture::new();
     fixture.configure(|p| {
-        p["nodes"] = serde_json::Value::Null;
+        p["nodes"] = Value::Null;
         p["depth"] = 1.into();
         p["clock_ms"] = 60000.into();
         p["increment_ms"] = 50.into();

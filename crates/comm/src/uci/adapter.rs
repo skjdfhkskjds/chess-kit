@@ -1,7 +1,9 @@
+use std::num::NonZeroU64;
+
 use chess_kit_engine::{Engine, EngineError, SearchLimits as EngineSearchLimits};
 use chess_kit_primitives::{Move, SearchDepth};
 
-use super::{PositionCommand, SearchLimits, SearchResult, UciEngine};
+use super::{PositionCommand, SearchInfo, SearchLimits, SearchResult, UciEngine, UciMove};
 
 /// `UciAdapter` translates UCI protocol values to the protocol-neutral engine
 /// boundary and translates engine search results back to UCI values.
@@ -67,7 +69,7 @@ where
     /// @impl: UciEngine::set_hash
     fn set_hash(&mut self, size: usize) -> Result<(), Self::Error> {
         if self.game_started {
-            return Err(EngineError::new("send ucinewgame before changing Hash"));
+            return Err(EngineError::HashChangeDuringGame);
         }
         self.engine.set_hash_size_mb(size)
     }
@@ -124,12 +126,11 @@ where
         };
 
         if let Some(nodes) = limits.nodes {
-            let budget = std::num::NonZeroU64::new(nodes)
-                .ok_or_else(|| EngineError::new("node budget must be positive"))?;
+            let budget = NonZeroU64::new(nodes).ok_or(EngineError::ZeroNodeBudget)?;
             let outcome = self.engine.search_nodes(&engine_limits, budget)?;
-            let mut result = SearchResult::new(outcome.best_move.map(super::UciMove::from));
+            let mut result = SearchResult::new(outcome.best_move.map(UciMove::from));
             if let Some(completed) = outcome.completed {
-                result.info = super::SearchInfo::from(&completed);
+                result.info = SearchInfo::from(&completed);
             }
             result.info.nodes = Some(outcome.nodes);
             result.info.elapsed = Some(outcome.elapsed);
@@ -145,11 +146,10 @@ where
 mod tests {
     use std::time::Duration;
 
-    use chess_kit_engine::{PositionBase, SearchOutcome};
+    use chess_kit_engine::{NodeSearchOutcome, PositionBase, SearchOutcome};
     use chess_kit_primitives::{Pieces, Square};
 
     use super::*;
-    use crate::uci::UciMove;
 
     #[derive(Default)]
     struct TestEngine {
@@ -192,10 +192,10 @@ mod tests {
         fn search_nodes(
             &mut self,
             limits: &EngineSearchLimits,
-            budget: std::num::NonZeroU64,
-        ) -> Result<chess_kit_engine::NodeSearchOutcome, EngineError> {
+            budget: NonZeroU64,
+        ) -> Result<NodeSearchOutcome, EngineError> {
             self.budget = Some((budget.get(), *limits));
-            Ok(chess_kit_engine::NodeSearchOutcome {
+            Ok(NodeSearchOutcome {
                 best_move: Some(Move::new(Square::E2, Square::E4)),
                 completed: None,
                 nodes: budget.get(),
@@ -275,7 +275,12 @@ mod tests {
                 ..SearchLimits::default()
             })
             .unwrap_err();
-        assert!(error.to_string().contains("positive"));
+        assert_eq!(error, EngineError::ZeroNodeBudget);
+        assert_eq!(
+            error.to_string(),
+            "node budget must be positive, received 0"
+        );
+        assert_eq!(adapter.engine().budget.unwrap().0, 1);
 
         adapter
             .search(&SearchLimits {
@@ -293,8 +298,11 @@ mod tests {
 
 #[cfg(test)]
 mod hash_tests {
-    use chess_kit_engine::{DefaultEngine, EngineConfig};
     use std::io::Cursor;
+
+    use crate::uci::run_with_io;
+
+    use chess_kit_engine::{DefaultEngine, EngineConfig};
 
     use super::*;
 
@@ -302,6 +310,9 @@ mod hash_tests {
     fn hash_negotiation_and_game_boundary_are_enforced() {
         let engine = DefaultEngine::new(EngineConfig::new(1)).unwrap();
         let mut adapter = UciAdapter::new(engine, SearchDepth::new(1).unwrap());
+        assert_eq!(adapter.set_hash(0), Err(EngineError::HashSizeOutOfRange(0)));
+        assert_eq!(adapter.engine().hash_size_mb(), Some(1));
+
         let mut output = Vec::new();
         let commands = [
             "uci",
@@ -314,7 +325,7 @@ mod hash_tests {
             "quit",
         ]
         .join("\n");
-        super::super::run_with_io(&mut adapter, Cursor::new(commands), &mut output).unwrap();
+        run_with_io(&mut adapter, Cursor::new(commands), &mut output).unwrap();
         let text = String::from_utf8(output).unwrap();
         assert!(text.contains("option name Hash type spin default 1 min 1 max 4096"));
         assert!(text.contains("send ucinewgame before changing Hash"));
