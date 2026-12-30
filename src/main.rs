@@ -1,4 +1,6 @@
 use std::env::{self, VarError};
+use std::error::Error;
+use std::process::exit;
 
 use chess_kit::comm::uci::UciAdapter;
 use chess_kit::engine::{DefaultEngine, EngineConfig};
@@ -17,11 +19,11 @@ const UCI_TRANSPOSITION_TABLE_SIZE_MB: usize = 1024;
 fn main() {
     if let Err(error) = run() {
         eprintln!("chess-kit: {error}");
-        std::process::exit(1);
+        exit(1);
     }
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
+fn run() -> Result<(), Box<dyn Error>> {
     // Launchers can avoid allocating the full default table before UCI negotiation.
     let size = match env::var("CHESS_KIT_HASH_MB") {
         Ok(value) => value.parse::<usize>()?,

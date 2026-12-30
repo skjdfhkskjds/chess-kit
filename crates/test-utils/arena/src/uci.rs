@@ -453,6 +453,7 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(1));
         fs::remove_file(path).unwrap();
     }
+
     #[test]
     fn unresponsive_stdin_cannot_block_caller_past_deadline() {
         let path = fake("write-block", "while :; do :; done");
