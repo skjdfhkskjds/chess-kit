@@ -1,9 +1,22 @@
+mod style;
+
 use std::env;
+use std::io::Result as IoResult;
 use std::process::{Command, ExitCode};
 
-fn main() -> std::io::Result<ExitCode> {
+fn main() -> IoResult<ExitCode> {
     let mut args = env::args().skip(1);
-    let command: &[&str] = match (args.next().as_deref(), args.next()) {
+    let name = args.next();
+    let task = (name.as_deref(), args.next());
+    if matches!(task, (Some("lint"), None)) {
+        let base = env::var("CHESS_KIT_STYLE_BASE").unwrap_or_else(|_| "origin/main".into());
+        if let Err(error) = style::run(&base) {
+            eprintln!("{error}");
+            return Ok(ExitCode::FAILURE);
+        }
+    }
+
+    let command: &[&str] = match task {
         (Some("lint"), None) => &[
             "clippy",
             "--locked",

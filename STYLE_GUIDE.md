@@ -293,3 +293,23 @@ When deciding where a new type belongs:
   repository;
 - otherwise, keep it in the crate that owns the concept and expose cross-crate
   behavior through a trait.
+
+## Imports and unused bindings
+
+Import types, functions and constants at module scope before using them.
+Avoid inline module paths such as `std::num::NonZeroU64`,
+`super::UciMove` and `chess_kit_engine::NodeSearchOutcome` in executable
+expressions or type annotations. Associated paths such as `Move::new` and
+`Self::Item` remain appropriate. Imported modules such as `fs` may qualify
+calls like `fs::read`. Move function-local `use` declarations to module scope.
+
+Use descriptive binding names. When a value is intentionally unused, use the
+bare `_` pattern instead of naming it `_value`.
+
+The syntax check in `cargo xtask lint` checks newly added or modified lines
+relative to the merge base with `origin/main`. Set `CHESS_KIT_STYLE_BASE` to
+an explicit base reference to check a different branch. CI supplies the PR
+base commit or the previous main commit. Rename detection preserves
+line-level checking for moved files.
+Existing violations on unchanged lines do not block unrelated work. Macro
+token bodies are opaque to this syntax check and need review.
