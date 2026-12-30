@@ -97,6 +97,24 @@ cargo run -p chess-kit-tui -- --mode analysis
 See the [TUI README](crates/tui/README.md) for controls, custom engine paths,
 and current limitations.
 
+## Continuous integration
+
+Pull requests and pushes to `main` run two independent GitHub Actions jobs.
+Run them locally with:
+
+```sh
+cargo xtask lint
+cargo test --locked -p chess-kit-perft --release --test perft_smoke
+```
+
+The lint task runs Clippy across all workspace targets. Correctness, suspicious
+code, wildcard imports and enum glob imports fail the job. Other warnings stay
+visible. The smoke job skips full-depth perft.
+
+On `main`, both jobs reuse a successful PR run only when its tested merge
+commit has the same Git tree as the push. If the lookup fails or the trees
+differ, the jobs run normally.
+
 ## Testing
 
 Run the workspace's normal unit and integration tests with:

@@ -1,0 +1,46 @@
+name: CI
+# Keep the tested merge commit available after a squash changes the commit ID.
+run-name: CI ${{ github.sha }}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Clippy
+            command: cargo xtask lint
+          - name: Smoke tests
+            command: cargo test --locked -p chess-kit-perft --release --test perft_smoke
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Look for a successful PR run on this tree
+        if: github.event_name == 'push'
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if bash .github/check-pr-result.sh; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No verified result, running the check."
+          fi
+
+      - name: Run ${{ matrix.name }}
+        if: steps.previous.outputs.passed != 'true'
+        run: ${{ matrix.command }}
