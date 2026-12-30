@@ -1,3 +1,4 @@
+use std::env::current_exe;
 use std::hint::black_box;
 
 use std::time::Instant;
@@ -136,7 +137,7 @@ fn main() {
     if cfg!(debug_assertions) {
         panic!("run with cargo bench");
     }
-    let binary = file_digest(&std::env::current_exe().unwrap()).unwrap();
+    let binary = file_digest(&current_exe().unwrap()).unwrap();
     let cpu = cpu_model().expect("hardware metadata");
     println!("{BUILD} executable_sha256={binary} cpu={cpu:?}");
     println!(

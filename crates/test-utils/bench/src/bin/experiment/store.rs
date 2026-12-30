@@ -4,7 +4,7 @@ use std::path::Path;
 
 use chess_kit_bench::file_digest;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::Result;
 
@@ -28,7 +28,7 @@ pub(super) fn save(path: &Path, value: &impl Serialize) -> Result<()> {
 }
 
 pub(super) fn seal(dir: &Path, games: usize) -> Result<Value> {
-    let mut files = serde_json::Map::new();
+    let mut files = Map::new();
     let fixed = [
         "manifest.json",
         "openings.tsv",
