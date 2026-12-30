@@ -3,9 +3,13 @@ mod display;
 mod iterator;
 mod operators;
 
-use crate::{File, Rank, Square};
 use chess_kit_derive::{Arithmetic, BitOps};
-use constants::*;
+
+use crate::{File, Rank, Square};
+use constants::{
+    BITBOARD_ANTI_DIAGONALS, BITBOARD_BETWEEN, BITBOARD_DIAGONALS, BITBOARD_FILES, BITBOARD_LINES,
+    BITBOARD_RANKS,
+};
 
 /// `Bitboard` is a type-safe representation of a 64-bit bitboard
 ///
