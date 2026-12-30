@@ -18,14 +18,13 @@ fn main() -> std::io::Result<ExitCode> {
         (Some("test"), None) => &[
             "test",
             "--locked",
-            "-p",
+            "--workspace",
+            "--exclude",
             "chess-kit-perft",
-            "--release",
-            "--test",
-            "perft_smoke",
         ],
+        (Some("perft"), None) => &["test", "--locked", "-p", "chess-kit-perft", "--release"],
         _ => {
-            eprintln!("usage: cargo xtask <lint|test>");
+            eprintln!("usage: cargo xtask <lint|test|perft>");
             return Ok(ExitCode::FAILURE);
         }
     };

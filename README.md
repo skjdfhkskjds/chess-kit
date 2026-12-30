@@ -129,17 +129,17 @@ and current limitations.
 
 ## Testing
 
-Run the workspace's normal unit and integration tests with:
+Run the same checks as CI from the workspace root.
 
 ```sh
-cargo test --workspace --lib --tests
+cargo xtask lint
+cargo xtask test
+cargo xtask perft
 ```
 
-Perft correctness lives with the `perft` crate:
-
-```sh
-cargo test -p chess-kit-perft --release --test perft_smoke
-```
+`cargo xtask test` runs the workspace tests except for the perft crate.
+`cargo xtask perft` runs that crate in release mode, including the smoke
+suite. The larger regression and performance suites remain ignored by default.
 
 Each position/depth pair is an independent integration test. Cargo runs the
 cases in parallel by default, reports failures separately, and permits a single
