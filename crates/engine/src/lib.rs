@@ -21,6 +21,23 @@ pub use types::{EngineConfig, PositionBase, SearchLimits, SearchOutcome};
 ///
 /// @trait
 pub trait Engine {
+    /// `hash_size_mb` reports the configured table budget when supported.
+    ///
+    /// @return: configured MiB, or None for unsupported engines
+    fn hash_size_mb(&self) -> Option<usize> {
+        None
+    }
+
+    /// `set_hash_size_mb` changes the table budget between games.
+    ///
+    /// @param: size - table budget in MiB
+    /// @return: error when unsupported or outside the accepted range
+    /// @side-effects: replaces table contents on success
+    fn set_hash_size_mb(&mut self, size: usize) -> Result<(), EngineError> {
+        let _ = size;
+        Err(EngineError::HashUnsupported)
+    }
+
     /// name returns the engine's display name
     ///
     /// @return: engine display name

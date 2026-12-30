@@ -14,7 +14,8 @@ use super::{PositionCommand, SearchInfo, SearchLimits, SearchResult, UciEngine, 
 /// @marker: EngineT - protocol-neutral engine implementation
 /// @type
 pub struct UciAdapter<EngineT> {
-    engine: EngineT,                   // engine receiving translated UCI operations
+    engine: EngineT,
+    game_started: bool, // engine receiving translated UCI operations
     default_search_depth: SearchDepth, // depth used when a go command has no depth
 }
 
@@ -27,6 +28,7 @@ impl<EngineT> UciAdapter<EngineT> {
     pub const fn new(engine: EngineT, default_search_depth: SearchDepth) -> Self {
         Self {
             engine,
+            game_started: false,
             default_search_depth,
         }
     }
@@ -59,6 +61,19 @@ where
 {
     type Error = EngineError;
 
+    /// @impl: UciEngine::hash_size_mb
+    fn hash_size_mb(&self) -> Option<usize> {
+        self.engine.hash_size_mb()
+    }
+
+    /// @impl: UciEngine::set_hash
+    fn set_hash(&mut self, size: usize) -> Result<(), Self::Error> {
+        if self.game_started {
+            return Err(EngineError::HashChangeDuringGame);
+        }
+        self.engine.set_hash_size_mb(size)
+    }
+
     /// @impl: UciEngine::name
     fn name(&self) -> &str {
         self.engine.name()
@@ -71,11 +86,14 @@ where
 
     /// @impl: UciEngine::new_game
     fn new_game(&mut self) -> Result<(), Self::Error> {
-        self.engine.new_game()
+        self.engine.new_game()?;
+        self.game_started = false;
+        Ok(())
     }
 
     /// @impl: UciEngine::set_position
     fn set_position(&mut self, command: &PositionCommand) -> Result<(), Self::Error> {
+        self.game_started = true;
         let moves = command
             .moves
             .iter()
@@ -87,6 +105,7 @@ where
 
     /// @impl: UciEngine::search
     fn search(&mut self, limits: &SearchLimits) -> Result<SearchResult, Self::Error> {
+        self.game_started = true;
         let has_clock = limits.move_time.is_some()
             || (limits.white_time.is_some() && limits.black_time.is_some());
         let maximum_depth = limits
@@ -274,5 +293,42 @@ mod tests {
         let (_, limits) = adapter.engine().budget.unwrap();
         assert_eq!(limits.maximum_depth.get(), 2);
         assert_eq!(limits.move_time, Some(Duration::ZERO));
+    }
+}
+
+#[cfg(test)]
+mod hash_tests {
+    use std::io::Cursor;
+
+    use chess_kit_engine::{DefaultEngine, EngineConfig};
+
+    use super::*;
+    use crate::uci::run_with_io;
+
+    #[test]
+    fn hash_negotiation_and_game_boundary_are_enforced() {
+        let engine = DefaultEngine::new(EngineConfig::new(1)).unwrap();
+        let mut adapter = UciAdapter::new(engine, SearchDepth::new(1).unwrap());
+        assert_eq!(adapter.set_hash(0), Err(EngineError::HashSizeOutOfRange(0)));
+        assert_eq!(adapter.engine().hash_size_mb(), Some(1));
+
+        let mut output = Vec::new();
+        let commands = [
+            "uci",
+            "setoption name Hash value 2",
+            "position startpos",
+            "setoption name Hash value 3",
+            "ucinewgame",
+            "setoption name Hash value 4",
+            "isready",
+            "quit",
+        ]
+        .join("\n");
+        run_with_io(&mut adapter, Cursor::new(commands), &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains("option name Hash type spin default 1 min 1 max 4096"));
+        assert!(text.contains("send ucinewgame before changing Hash"));
+        assert!(text.contains("readyok"));
+        assert_eq!(adapter.engine().hash_size_mb(), Some(4));
     }
 }

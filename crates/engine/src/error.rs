@@ -6,6 +6,9 @@ use std::fmt::{self, Display};
 /// @type
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EngineError {
+    HashUnsupported,
+    HashSizeOutOfRange(usize),
+    HashChangeDuringGame,
     ZeroNodeBudget,
     NodeBudgetUnsupported,
     Message(String),
@@ -24,6 +27,11 @@ impl EngineError {
 impl Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::HashUnsupported => f.write_str("Hash is unsupported"),
+            Self::HashSizeOutOfRange(size) => {
+                write!(f, "Hash must be between 1 and 4096 MiB, received {size}")
+            }
+            Self::HashChangeDuringGame => f.write_str("send ucinewgame before changing Hash"),
             Self::ZeroNodeBudget => f.write_str("node budget must be positive, received 0"),
             Self::NodeBudgetUnsupported => f.write_str("node budgets are unsupported"),
             Self::Message(message) => f.write_str(message),

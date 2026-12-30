@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use chess_kit_engine::{Engine, NodeSearchOutcome, PositionBase, SearchLimits};
 use chess_kit_primitives::{Move, SearchDepth, Sides};
 
@@ -7,6 +9,30 @@ use crate::{GameReferee, Player, Referee, Termination};
 pub struct EnginePlayer<E: Engine>(pub E);
 
 impl<E: Engine> Player for EnginePlayer<E> {
+    /// @impl: Player::choose_timed
+    fn choose_timed(
+        &mut self,
+        fen: &str,
+        history: &[Move],
+        depth: SearchDepth,
+        remaining: [Duration; 2],
+        increment: Duration,
+    ) -> Result<PlayerReply, String> {
+        self.0
+            .set_position(PositionBase::Fen(fen.into()), history)
+            .map_err(|e| e.to_string())?;
+        let mut limits = SearchLimits::depth(depth);
+        limits.white_time = Some(remaining[0]);
+        limits.black_time = Some(remaining[1]);
+        limits.white_increment = Some(increment);
+        limits.black_increment = Some(increment);
+        let result = self.0.search(&limits).map_err(|e| e.to_string())?;
+        Ok(PlayerReply {
+            mv: result.best_move,
+            telemetry: Some(result.into()),
+        })
+    }
+
     /// @impl: Player::name
     fn name(&self) -> &str {
         self.0.name()

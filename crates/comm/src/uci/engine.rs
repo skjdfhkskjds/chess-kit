@@ -73,6 +73,23 @@ impl From<SearchOutcome> for SearchResult {
 ///
 /// @trait
 pub trait UciEngine {
+    /// `hash_size_mb` reports an optional Hash spin default.
+    ///
+    /// @return: default MiB, or None when unsupported
+    fn hash_size_mb(&self) -> Option<usize> {
+        None
+    }
+
+    /// `set_hash` applies a checked table budget between games.
+    ///
+    /// @param: value - requested MiB
+    /// @return: error on unsupported or rejected changes
+    /// @side-effects: may replace table storage
+    fn set_hash(&mut self, value: usize) -> Result<(), Self::Error> {
+        let _ = value;
+        Ok(())
+    }
+
     /// Error is the displayable error returned by fallible engine operations
     type Error: Display;
 

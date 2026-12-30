@@ -66,3 +66,30 @@ Any worker failure invalidates the run, including failures in surplus work.
 SIGINT and SIGTERM stop dispatch and drain current local calls. Wait for
 them to return. Timed results depend on host contention, so keep concurrency
 fixed when comparing runs.
+
+## Timed play and Hash
+
+Use `benchmarks/profiles/timed.json` in the same run and replay commands.
+The per-side clock starts at `clock_ms`. Position setup, search and any
+transport within each move request count. Startup, game reset and the
+referee's own work are outside the clock. A successful response taking at
+least the remaining time flags before its move can count. Only an on-time
+response earns `increment_ms`. A player error invalidates the trial even
+when late. In-process searches can only be timed when they return.
+
+Terminal positions take precedence before a request. A flag against a bare
+king is a draw. The referee also detects standard dead-material cases.
+This material policy cannot prove every theoretically dead position.
+Runs exceeding the predeclared `max_forfeits` (default zero) retain raw
+diagnostics and receive no valid report.
+
+A local PSQT self-play pilot on Apple M4 Pro with one worker, depth cap
+three, 1500 ms plus 20 ms, and zero allowed forfeits produced two draws and
+zero time losses. The one-minute load average was 7.14 before and 7.05
+after. This checks clock accounting under load. Use a longer control, higher
+depth cap and an idle host for strength trials.
+
+The UCI binary retains its 1024 MiB default. Set `CHESS_KIT_HASH_MB` before
+launch for a smaller initial allocation. Use `setoption name Hash value 16`
+before position setup or after `ucinewgame` to replace the table. Both
+interfaces accept 1 through 4096 MiB.

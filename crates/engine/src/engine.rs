@@ -43,6 +43,7 @@ pub struct EngineSession<E: EvalState> {
     accumulator: DefaultAccumulator<E>,
     transposition_table: EngineTranspositionTable,
     search: Negamax,
+    hash_size_mb: usize,
 }
 
 impl<E: EvalState> EngineSession<E> {
@@ -61,6 +62,7 @@ impl<E: EvalState> EngineSession<E> {
                 configuration.transposition_table_size_mb,
             ),
             search: Negamax::new(),
+            hash_size_mb: configuration.transposition_table_size_mb,
         })
     }
 
@@ -142,6 +144,21 @@ impl<E: EvalState> EngineSession<E> {
 }
 
 impl<E: EvalState> Engine for EngineSession<E> {
+    /// @impl: Engine::hash_size_mb
+    fn hash_size_mb(&self) -> Option<usize> {
+        Some(self.hash_size_mb)
+    }
+
+    /// @impl: Engine::set_hash_size_mb
+    fn set_hash_size_mb(&mut self, size: usize) -> Result<(), EngineError> {
+        if !(1..=4096).contains(&size) {
+            return Err(EngineError::HashSizeOutOfRange(size));
+        }
+        self.transposition_table.resize(size);
+        self.hash_size_mb = size;
+        Ok(())
+    }
+
     /// @impl: Engine::name
     fn name(&self) -> &str {
         self.name()

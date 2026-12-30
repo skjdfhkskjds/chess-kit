@@ -1,0 +1,16 @@
+{
+  "baseline": "psqt",
+  "candidate": "psqt",
+  "seed": 42,
+  "games": 2,
+  "hash_mb": 1,
+  "memory_mb": 64,
+  "maximum_plies": 1000,
+  "depth": 3,
+  "nodes": null,
+  "openings": "benchmarks/openings/development-v1.tsv",
+  "reserved": "benchmarks/openings/reserved-v1.tsv",
+  "clock_ms": 1500,
+  "increment_ms": 20,
+  "max_forfeits": 0
+}

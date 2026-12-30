@@ -55,6 +55,11 @@ struct Profile {
     nodes: Option<NonZeroU64>,
     #[serde(default)]
     sprt: Option<analysis::SprtProfile>,
+    clock_ms: Option<u64>,
+    #[serde(default)]
+    increment_ms: u64,
+    #[serde(default)]
+    max_forfeits: usize,
     openings: PathBuf,
     reserved: PathBuf,
 }
@@ -87,6 +92,13 @@ fn schedule(p: &Profile, suites: &[String; 2]) -> Result<Vec<ScheduledGame>> {
     }
     if !(1..=10_000).contains(&p.maximum_plies) {
         return Err("maximum_plies must be in 1..=10000".into());
+    }
+
+    match p.clock_ms {
+        Some(1..=86_400_000)
+            if p.increment_ms <= 86_400_000 && p.nodes.is_none() && p.max_forfeits <= p.games => {}
+        None if p.increment_ms == 0 && p.max_forfeits == 0 => {}
+        _ => return Err("invalid clock, node or forfeit policy".into()),
     }
 
     let _ = Analysis::new(p)?;
@@ -175,13 +187,31 @@ fn run(profile: &Path, dir: &Path) -> Result<Value> {
         }
     }
 
-    let summary = analysis.summary(&manifest.profile)?;
+    let summary = summarize(dir, &analysis, &manifest.profile)?;
     save(&dir.join("summary.json"), &summary)?;
     let seal = store::seal(dir, analysis.games())?;
     if cancelled.load(Ordering::Acquire) {
         return Err("cancelled before completion".into());
     }
     save(&dir.join("complete.json"), &seal)?;
+    Ok(summary)
+}
+
+fn summarize(dir: &Path, analysis: &Analysis, p: &Profile) -> Result<Value> {
+    let mut summary = analysis.summary(p)?;
+    if p.clock_ms.is_some() {
+        let mut forfeits = 0;
+        for index in 0..analysis.games() {
+            let game: Value = load(&dir.join(format!("game-{index}.json")))?;
+            forfeits += usize::from(game["flagged"] == true);
+        }
+        if forfeits > p.max_forfeits {
+            return Err(format!(
+                "{forfeits} time forfeits exceeded stability threshold"
+            ));
+        }
+        summary["time_forfeits"] = forfeits.into();
+    }
     Ok(summary)
 }
 
@@ -240,7 +270,7 @@ fn replay(dir: &Path) -> Result<Value> {
         let result = game::replay(dir, p, pair)?;
         analysis.add(pair[0].pair_id, result)?;
     }
-    let summary = analysis.summary(p)?;
+    let summary = summarize(dir, &analysis, p)?;
     if serde_json::to_vec(&summary).unwrap()
         != fs::read(dir.join("summary.json")).map_err(|e| e.to_string())?
     {

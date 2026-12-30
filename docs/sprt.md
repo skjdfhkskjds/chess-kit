@@ -1,9 +1,8 @@
 # Sequential playing-strength experiments
 
-The local experiment command supports depth and cumulative node limits.
-Clock searches exist in UCI, but the local profiles here use node limits.
-Asynchronous UCI stop and timed matches require their respective engine and
-arena capabilities.
+The local experiment command supports depth, node limits and sudden death
+with increment. For timed trials use the [clock profile](../benchmarks/profiles/timed.json)
+and match the pair cap to the schedule. Node limits and clocks are exclusive.
 
 The example profile predeclares its stopping rule.
 

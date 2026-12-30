@@ -9,6 +9,7 @@ use super::types::{ParseError, PositionCommand, SearchLimits};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     Uci,
+    SetHash(usize),
     Debug(bool),
     IsReady,
     UciNewGame,
@@ -33,6 +34,19 @@ impl FromStr for Command {
         // dispatch commands with structured arguments to their type-specific
         // parsers and handle argument-free commands directly
         match command {
+            "setoption" => {
+                let args: Vec<_> = tokens.collect();
+                if args.len() != 4 || args[..3] != ["name", "Hash", "value"] {
+                    return Err(ParseError::InvalidArgument("setoption"));
+                }
+                let size = args[3]
+                    .parse::<usize>()
+                    .map_err(|_| ParseError::InvalidArgument("Hash"))?;
+                if !(1..=4096).contains(&size) {
+                    return Err(ParseError::InvalidArgument("Hash"));
+                }
+                Ok(Self::SetHash(size))
+            }
             "uci" => Ok(Self::Uci),
             "debug" => match tokens.next() {
                 Some("on") => Ok(Self::Debug(true)),
@@ -47,6 +61,26 @@ impl FromStr for Command {
             "ponderhit" => Ok(Self::PonderHit),
             "quit" => Ok(Self::Quit),
             _ => Ok(Self::Unknown),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_hash_spin_values() {
+        assert_eq!(
+            "setoption name Hash value 64".parse::<Command>().unwrap(),
+            Command::SetHash(64)
+        );
+        for text in ["0", "4097", "-1", "18446744073709551616", "abc"] {
+            assert!(
+                format!("setoption name Hash value {text}")
+                    .parse::<Command>()
+                    .is_err()
+            );
         }
     }
 }

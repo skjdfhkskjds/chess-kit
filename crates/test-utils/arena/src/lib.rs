@@ -1,8 +1,10 @@
+mod clock;
 mod game;
 mod openings;
 mod workers;
 
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
@@ -16,6 +18,12 @@ use chess_kit_primitives::{
 };
 
 pub use game::EnginePlayer;
+
+pub use clock::SystemClock;
+
+pub use clock::{
+    ClockControl, ClockEvidence, TimedGame, play_timed, play_timed_with_clock, replay_timed,
+};
 
 pub use game::{GameFailure, GameRecord, PlayerReply, PlyRecord, play_game, replay_game};
 
@@ -60,6 +68,16 @@ pub trait PairExecutor {
         W: Fn(&T) -> Result<R, String> + Sync,
         C: FnMut(&T, R) -> Result<bool, String>,
         S: FnMut(&T, Result<R, String>);
+}
+
+/// `MatchClock` supplies monotonic elapsed time for orchestration tests.
+///
+/// @trait
+pub trait MatchClock {
+    /// `now` returns elapsed monotonic time.
+    ///
+    /// @return: elapsed time since an arbitrary fixed origin
+    fn now(&mut self) -> Duration;
 }
 
 /// `Opening` retains the source base and complete legal move prefix.
@@ -111,6 +129,27 @@ pub trait OpeningSchedule {
 ///
 /// @trait
 pub trait Player {
+    /// `choose_timed` applies remaining time and increment to a search.
+    ///
+    /// @param: fen - base position
+    /// @param: history - complete move history
+    /// @param: depth - search cap
+    /// @param: remaining - White and Black clocks in that order
+    /// @param: increment - credited after a timely reply
+    /// @return: reply or an explicit unsupported error
+    /// @side-effects: setup and search consume the moving player's clock
+    fn choose_timed(
+        &mut self,
+        fen: &str,
+        history: &[Move],
+        depth: SearchDepth,
+        remaining: [Duration; 2],
+        increment: Duration,
+    ) -> Result<PlayerReply, String> {
+        let _ = (fen, history, depth, remaining, increment);
+        Err("timed search unsupported".into())
+    }
+
     /// `name` identifies the player.
     ///
     /// @return: display name recorded for this color
@@ -153,6 +192,12 @@ pub enum Termination {
 ///
 /// @trait
 pub trait GameReferee {
+    /// `can_mate` excludes bare kings from timeout wins.
+    ///
+    /// @param: side - potential timeout winner
+    /// @return: whether the side has mating material under the arena policy
+    fn can_mate(&self, side: Sides) -> bool;
+
     /// `turn` identifies the side to move on the authoritative board.
     ///
     /// @return: side to move
@@ -270,6 +315,14 @@ impl Referee {
 }
 
 impl GameReferee for Referee {
+    /// @impl: GameReferee::can_mate
+    fn can_mate(&self, side: Sides) -> bool {
+        match side {
+            Sides::White => self.position.occupancy::<White>().count_ones() > 1,
+            Sides::Black => self.position.occupancy::<Black>().count_ones() > 1,
+        }
+    }
+
     /// @impl: GameReferee::turn
     fn turn(&self) -> Sides {
         self.position.turn()
