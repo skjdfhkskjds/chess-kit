@@ -11,61 +11,25 @@ jobs:
     name: pr title
     runs-on: ubuntu-latest
     steps:
-      - name: check pr title
-        shell: python
+      - &checkout
+        name: fetch validation scripts and history
         run: |
-          import json
-          import os
-          import re
+          git init
+          git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git restore --source=FETCH_HEAD -- scripts/ci
 
-          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
-              title = json.load(event)["pull_request"]["title"]
-
-          match = re.fullmatch(r"(task|feature|fix|testing)\([^()\s]+\): (\S.*)", title)
-          description = match[2] if match else ""
-          if (not 3 <= len(description.split()) <= 10
-                  or description != description.lower()
-                  or description.rstrip().endswith(".")):
-              raise SystemExit(
-                  "Use task, feature, fix or testing with a scope and 3–10 lowercase words "
-                  "without a final period. Example: task(ci): check pull request titles"
-              )
+      - name: check pr title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/ci/check-pr-title.sh "$PR_TITLE"
 
   commits:
     name: commit messages
     runs-on: ubuntu-latest
     steps:
-      - name: fetch commit history
-        run: |
-          git init --bare
-          git fetch --no-tags --filter=tree:0 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-
+      - *checkout
       - name: check commit messages
-        shell: python
-        run: |
-          import json
-          import os
-          import re
-          import subprocess
-
-          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
-              pr = json.load(event)["pull_request"]
-
-          # Exclude commits already on the base branch and merges from branch updates.
-          commits = subprocess.check_output([
-              "git", "log", "--no-merges", "--format=%h %s",
-              pr["base"]["sha"] + ".." + pr["head"]["sha"], "--",
-          ]).decode(errors="replace")
-          invalid = []
-          for line in commits.split("\n"):
-              if not line:
-                  continue
-              sha, _, subject = line.partition(" ")
-              if not re.match(r'(added|fixed|removed|refactored): \S|Revert ".+"$', subject):
-                  invalid.append(sha)
-
-          if invalid:
-              raise SystemExit(
-                  "Start commit messages with added:, fixed:, removed: or refactored: "
-                  "followed by a space and description. Invalid commits: " + ", ".join(invalid)
-              )
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci/check-commit-messages.sh "$BASE_SHA" "$HEAD_SHA"
