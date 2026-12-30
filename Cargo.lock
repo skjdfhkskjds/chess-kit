@@ -188,6 +188,7 @@ name = "chess-kit-arena"
 version = "0.1.0"
 dependencies = [
  "chess-kit-attack-table",
+ "chess-kit-comm",
  "chess-kit-engine",
  "chess-kit-movegen",
  "chess-kit-position",

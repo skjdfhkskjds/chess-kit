@@ -1,6 +1,8 @@
 mod clock;
 mod game;
 mod openings;
+mod process;
+mod uci;
 mod workers;
 
 use std::time::Duration;
@@ -16,6 +18,10 @@ use chess_kit_primitives::{
 };
 
 pub use game::EnginePlayer;
+
+pub use process::UciPlayer;
+
+pub use uci::UciProcess;
 
 pub use clock::SystemClock;
 
@@ -127,6 +133,14 @@ pub trait OpeningSchedule {
 ///
 /// @trait
 pub trait Player {
+    /// `finish` finalizes optional external resources after the last game.
+    ///
+    /// @return: success or a diagnostic persistence error
+    /// @side-effects: may close a process and write logs
+    fn finish(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
     /// `choose_timed` applies remaining time and increment to a search.
     ///
     /// @param: _fen - base position

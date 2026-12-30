@@ -41,7 +41,7 @@ pub(super) fn seal(dir: &Path, games: usize) -> Result<Value> {
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let name = entry.map_err(|e| e.to_string())?.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with("excluded-") || name == "workers.json" {
+        if name.starts_with("stderr-") || name.starts_with("excluded-") || name == "workers.json" {
             diagnostics.push(name.into_owned());
         }
     }

@@ -1,5 +1,6 @@
 use std::num::NonZeroU64;
 use std::path::Path;
+use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
 
 use chess_kit_arena::{
@@ -81,10 +82,40 @@ impl<E: Engine> Player for Local<E> {
     }
 }
 
-fn player(p: &Profile, kind: Evaluator, id: &'static str) -> Result<Box<dyn Player>> {
+pub(super) fn verify(kind: &Evaluator) -> Result<()> {
+    if let Evaluator::Process { binary, sha256 } = kind {
+        let actual = chess_kit_bench::file_digest(binary).map_err(|e| e.to_string())?;
+        if actual != *sha256 {
+            return Err(format!(
+                "executable digest mismatch for {}",
+                binary.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn player(
+    p: &Profile,
+    kind: &Evaluator,
+    id: &'static str,
+    log: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Box<dyn Player>> {
     let config = EngineConfig::new(p.hash_mb);
     let budget = p.nodes;
     match kind {
+        Evaluator::Process { binary, .. } => {
+            verify(kind)?;
+            Ok(Box::new(chess_kit_arena::UciPlayer::new(
+                binary,
+                p.hash_mb,
+                id,
+                cancel.clone(),
+                log,
+                Duration::from_secs(30),
+            )?))
+        }
         Evaluator::Psqt => Ok(Box::new(Local {
             engine: EngineSession::<PSQTEvalState>::new(config).map_err(|e| e.to_string())?,
             id,
@@ -292,18 +323,43 @@ fn outcome(winner: Option<Sides>, candidate_white: bool) -> Outcome {
     }
 }
 
-fn play(p: &Profile, game: &ScheduledGame, dir: &Path) -> Result<RawGame> {
-    let mut baseline = player(p, p.baseline, "baseline")?;
-    let mut candidate = player(p, p.candidate, "candidate")?;
+fn play(
+    p: &Profile,
+    game: &ScheduledGame,
+    dir: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<RawGame> {
+    let log = |id| {
+        dir.join(format!(
+            "stderr-{}-{}-{id}.log",
+            game.pair_id, game.candidate_white
+        ))
+    };
+    let mut baseline = player(p, &p.baseline, "baseline", &log("baseline"), cancel)?;
+    let mut candidate = player(p, &p.candidate, "candidate", &log("candidate"), cancel)?;
     let (white, black) = if game.candidate_white {
         (&mut candidate, &mut baseline)
     } else {
         (&mut baseline, &mut candidate)
     };
+    let result = play_session(p, game, dir, white.as_mut(), black.as_mut());
+    let diagnostics = baseline.finish().and(candidate.finish());
+    let record = result?;
+    diagnostics?;
+    Ok(record)
+}
+
+fn play_session(
+    p: &Profile,
+    game: &ScheduledGame,
+    dir: &Path,
+    white: &mut dyn Player,
+    black: &mut dyn Player,
+) -> Result<RawGame> {
     if let Some(initial) = p.clock_ms {
         let timed = chess_kit_arena::play_timed(
-            white.as_mut(),
-            black.as_mut(),
+            white,
+            black,
             &game.opening.fen,
             &game.opening.moves,
             game.depth,
@@ -337,8 +393,8 @@ fn play(p: &Profile, game: &ScheduledGame, dir: &Path) -> Result<RawGame> {
         return Ok(raw);
     }
     match play_game(
-        white.as_mut(),
-        black.as_mut(),
+        white,
+        black,
         &game.opening.fen,
         &game.opening.moves,
         game.depth,
@@ -373,12 +429,19 @@ fn write_failure(
     Ok(())
 }
 
-fn process(dir: &Path, p: &Profile, pair: &[ScheduledGame], live: bool) -> Result<[Outcome; 2]> {
+fn process(
+    dir: &Path,
+    p: &Profile,
+    pair: &[ScheduledGame],
+    live: Option<&Arc<AtomicBool>>,
+) -> Result<[Outcome; 2]> {
     let mut outcomes = [None; 2];
     for (offset, game) in pair.iter().enumerate() {
         let path = dir.join(format!("game-{}.json", game.pair_id * 2 + offset as u64));
-        let raw = if live {
-            let game_record = play(p, game, dir)?;
+        let raw = if let Some(cancel) = live {
+            let game_record = play(p, game, dir, cancel)?;
+            verify(&p.baseline)?;
+            verify(&p.candidate)?;
             store::save(&path, &game_record)?;
             game_record
         } else {
@@ -395,12 +458,17 @@ fn process(dir: &Path, p: &Profile, pair: &[ScheduledGame], live: bool) -> Resul
     Ok([white, black])
 }
 
-pub(super) fn execute(dir: &Path, p: &Profile, pair: &[ScheduledGame]) -> Result<[Outcome; 2]> {
-    process(dir, p, pair, true)
+pub(super) fn execute(
+    dir: &Path,
+    p: &Profile,
+    pair: &[ScheduledGame],
+    cancel: &Arc<AtomicBool>,
+) -> Result<[Outcome; 2]> {
+    process(dir, p, pair, Some(cancel))
 }
 
 pub(super) fn replay(dir: &Path, p: &Profile, pair: &[ScheduledGame]) -> Result<[Outcome; 2]> {
-    process(dir, p, pair, false)
+    process(dir, p, pair, None)
 }
 
 #[cfg(test)]
