@@ -17,6 +17,8 @@ checks the commit message against the same rules as CI. You can rerun setup
 after updating the checkout. If you use separate Git configuration per
 worktree, run setup in each worktree.
 
+See [Benchmarking](docs/benchmarking.md) to run and replay paired evaluator experiments.
+
 ## Design Ideology
 
 [chess-kit](#chess-kit) is built around the following principles:
