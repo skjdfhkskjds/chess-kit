@@ -12,6 +12,7 @@ members = [
     "crates/test-utils/perft",
     "crates/eval",
     "crates/search",
+    "crates/test-utils/stats",
     "crates/engine",
     "crates/tui",
 ]
