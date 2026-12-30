@@ -1,14 +1,18 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_eval::{Accumulator, DefaultAccumulator, EvalState, PSQTEvalState};
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
-use chess_kit_position::{DefaultPosition, Fen, PositionMoves, PositionView, Setup};
-use chess_kit_primitives::{Depth, Move, MoveList, MoveType, Pieces, Sides, Square, White};
-use chess_kit_search::{Negamax, SearchNode, iterative_deepening};
+use chess_kit_position::{
+    DefaultPosition, Fen, PositionMoves, PositionSnapshot, PositionView, Setup,
+};
+use chess_kit_primitives::{Move, MoveList, MoveType, SearchDepth, Sides};
+use chess_kit_search::{Negamax, SearchNode, iterative_deepening_until};
 use chess_kit_transposition::{DefaultTranspositionTable, TranspositionTable};
 
-use crate::{Board, Engine, EngineConfig, EngineError, PositionBase, SearchOutcome};
+use crate::{
+    Engine, EngineConfig, EngineError, PositionBase, PositionProvider, SearchLimits, SearchOutcome,
+};
 
 type EnginePosition = DefaultPosition<DefaultAttackTable>;
 type EngineMoveGenerator = DefaultMoveGenerator<DefaultAttackTable>;
@@ -126,31 +130,6 @@ impl Engine for DefaultEngine {
         self.author()
     }
 
-    /// @impl: Engine::board
-    fn board(&self) -> Board {
-        let side_to_move = self.position.turn();
-        let white = self.position.occupancy::<White>();
-        let mut board = Board::empty(side_to_move);
-        for square in Square::ALL {
-            let piece = match self.position.piece_at(square) {
-                Pieces::None => continue,
-                piece => piece,
-            };
-            board.set_piece(
-                square,
-                Some((
-                    if white.has_square(square) {
-                        Sides::White
-                    } else {
-                        Sides::Black
-                    },
-                    piece,
-                )),
-            );
-        }
-        board
-    }
-
     /// @impl: Engine::new_game
     fn new_game(&mut self) -> Result<(), EngineError> {
         (self.position, self.accumulator) = Self::build_position(PositionBase::StartPos, &[])?;
@@ -175,33 +154,70 @@ impl Engine for DefaultEngine {
     }
 
     /// @impl: Engine::search
-    fn search(&mut self, depth: Depth) -> Result<SearchOutcome, EngineError> {
-        if depth < 1 {
-            return Err(EngineError::new("search depth must be positive"));
-        }
-
+    fn search(&mut self, limits: &SearchLimits) -> Result<SearchOutcome, EngineError> {
         let started = Instant::now();
-        let result = iterative_deepening(
+        let deadline = time_limit(limits, self.position.turn())
+            .and_then(|time_limit| started.checked_add(time_limit));
+        let completed = iterative_deepening_until(
             &mut self.search,
             &mut self.position,
             &self.move_generator,
             &mut self.transposition_table,
             &mut self.accumulator,
-            depth,
+            limits.maximum_depth.get(),
+            deadline,
         );
+        let depth = SearchDepth::new(completed.depth)
+            .expect("iterative deepening always completes positive depth one");
 
-        Ok(SearchOutcome {
-            best_move: result.best_move,
+        Ok(SearchOutcome::from((
+            completed.result,
             depth,
-            score: result.score,
-            nodes: result.nodes,
-            elapsed: started.elapsed(),
-        })
+            started.elapsed(),
+        )))
     }
 
     /// @impl: Engine::has_legal_moves
     fn has_legal_moves(&self) -> bool {
         !self.primitive_legal_moves().as_slice().is_empty()
+    }
+}
+
+/// `time_limit` allocates thinking time from fixed move time or the active
+/// side's game clock.
+///
+/// Clock allocation spends one equal share of the remaining control plus the
+/// increment, while retaining a small reserve for scheduling and protocol
+/// overhead.
+///
+/// @param: limits - caller-supplied search constraints
+/// @param: side - side whose clock is currently running
+/// @return: allocated thinking time, or None for an untimed search
+fn time_limit(limits: &SearchLimits, side: Sides) -> Option<Duration> {
+    if let Some(move_time) = limits.move_time {
+        return Some(move_time);
+    }
+
+    let (remaining, increment) = match side {
+        Sides::White => (
+            limits.white_time?,
+            limits.white_increment.unwrap_or_default(),
+        ),
+        Sides::Black => (
+            limits.black_time?,
+            limits.black_increment.unwrap_or_default(),
+        ),
+    };
+    let moves_to_go = limits.moves_to_go.unwrap_or(30).max(1);
+    let desired = remaining / moves_to_go + increment;
+    let reserve = Duration::from_millis(10).min(remaining / 2);
+    Some(desired.min(remaining.saturating_sub(reserve)))
+}
+
+impl PositionProvider for DefaultEngine {
+    /// @impl: PositionProvider::position
+    fn position(&self) -> PositionSnapshot {
+        PositionSnapshot::from(&self.position)
     }
 }
 
@@ -252,7 +268,7 @@ fn requested_move_matches(legal_move: Move, requested_move: Move) -> bool {
 #[cfg(test)]
 mod tests {
     use chess_kit_position::PositionView;
-    use chess_kit_primitives::{Pieces, Sides, Square as BoardSquare};
+    use chess_kit_primitives::{Pieces, Sides, Square};
 
     use super::*;
 
@@ -275,18 +291,20 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(engine.position.piece_at(BoardSquare::E4), Pieces::Pawn);
-        assert_eq!(engine.position.piece_at(BoardSquare::E5), Pieces::Pawn);
+        assert_eq!(engine.position.piece_at(Square::E4), Pieces::Pawn);
+        assert_eq!(engine.position.piece_at(Square::E5), Pieces::Pawn);
         assert_eq!(engine.position.turn(), Sides::White);
     }
 
     #[test]
     fn search_returns_a_legal_move() {
         let mut engine = engine();
-        let outcome = engine.search(1).unwrap();
+        let outcome = engine
+            .search(&SearchLimits::depth(SearchDepth::new(1).unwrap()))
+            .unwrap();
 
         assert!(outcome.best_move.is_some());
-        assert_eq!(outcome.depth, 1);
+        assert_eq!(outcome.depth.get(), 1);
         assert!(outcome.nodes > 1);
     }
 
@@ -317,11 +335,42 @@ mod tests {
     }
 
     #[test]
-    fn search_rejects_non_positive_depths() {
-        let mut engine = engine();
+    fn search_depth_rejects_non_positive_values() {
+        assert!(SearchDepth::new(0).is_err());
+        assert!(SearchDepth::new(-1).is_err());
+    }
 
-        assert!(engine.search(0).is_err());
-        assert!(engine.search(-1).is_err());
+    #[test]
+    fn expired_time_limit_returns_the_completed_depth_one_fallback() {
+        let mut engine = engine();
+        let outcome = engine
+            .search(&SearchLimits::move_time(Duration::ZERO))
+            .unwrap();
+
+        assert!(outcome.best_move.is_some());
+        assert_eq!(outcome.depth.get(), 1);
+    }
+
+    #[test]
+    fn clock_allocation_uses_the_active_sides_time_and_increment() {
+        let limits = SearchLimits {
+            maximum_depth: SearchDepth::MAX,
+            move_time: None,
+            white_time: Some(Duration::from_secs(90)),
+            black_time: Some(Duration::from_secs(60)),
+            white_increment: Some(Duration::from_secs(1)),
+            black_increment: Some(Duration::from_secs(2)),
+            moves_to_go: Some(30),
+        };
+
+        assert_eq!(
+            time_limit(&limits, Sides::White),
+            Some(Duration::from_secs(4))
+        );
+        assert_eq!(
+            time_limit(&limits, Sides::Black),
+            Some(Duration::from_secs(4))
+        );
     }
 
     #[test]
@@ -331,13 +380,13 @@ mod tests {
     }
 
     #[test]
-    fn board_exposes_a_protocol_neutral_position_snapshot() {
+    fn position_exposes_a_protocol_neutral_snapshot() {
         let engine = engine();
-        let board = engine.board();
+        let snapshot = PositionProvider::position(&engine);
 
-        assert_eq!(board.side_to_move(), Sides::White);
+        assert_eq!(snapshot.side_to_move(), Sides::White);
         assert_eq!(
-            board.piece_at(Square::E1),
+            snapshot.piece_at(Square::E1),
             Some((Sides::White, Pieces::King))
         );
     }

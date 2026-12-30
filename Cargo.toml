@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "xtask",
     "crates/macros",
     "crates/collections",
     "crates/comm",
@@ -12,6 +13,7 @@ members = [
     "crates/eval",
     "crates/search",
     "crates/engine",
+    "crates/tui",
 ]
 
 [package]

@@ -1,18 +1,13 @@
-//! Protocol-agnostic chess engine session built from the toolkit crates.
-//!
-//! Presentation layers should be thin adapters over [`Engine`]. They own I/O,
-//! notation, and protocol shaping; this crate owns position setup, move
-//! application, and search.
-
 mod engine;
 mod error;
 mod types;
 
+pub use chess_kit_position::PositionSnapshot;
 pub use engine::DefaultEngine;
 pub use error::EngineError;
-pub use types::{Board, EngineConfig, PositionBase, SearchOutcome};
+pub use types::{EngineConfig, PositionBase, SearchLimits, SearchOutcome};
 
-use chess_kit_primitives::{Depth, Move};
+use chess_kit_primitives::Move;
 
 /// `Engine` is the protocol-agnostic session surface used by presentation
 /// adapters
@@ -31,11 +26,6 @@ pub trait Engine {
     ///
     /// @return: engine author display name
     fn author(&self) -> &str;
-
-    /// board returns a value snapshot of the current position for adapters
-    ///
-    /// @return: current board snapshot
-    fn board(&self) -> Board;
 
     /// new_game resets engine state for a fresh game and loads the start position
     ///
@@ -58,15 +48,28 @@ pub trait Engine {
     /// @side-effects: updates the current position when the move is legal
     fn play(&mut self, mv: Move) -> Result<(), EngineError>;
 
-    /// search searches the current position to the requested depth
+    /// search searches the current position within the requested limits
     ///
-    /// @param: depth - maximum search depth in plies
+    /// @param: limits - depth and time constraints for the search
     /// @return: completed search outcome, or the engine error
     /// @side-effects: may modify engine search state
-    fn search(&mut self, depth: Depth) -> Result<SearchOutcome, EngineError>;
+    fn search(&mut self, limits: &SearchLimits) -> Result<SearchOutcome, EngineError>;
 
     /// has_legal_moves reports whether the side to move has any legal reply
     ///
     /// @return: true when at least one legal move exists
     fn has_legal_moves(&self) -> bool;
+}
+
+/// `PositionProvider` exposes an owned view of an engine's current position
+///
+/// Presentation adapters that render a board can require this capability
+/// without making position inspection part of every engine integration.
+///
+/// @trait
+pub trait PositionProvider {
+    /// position returns an owned snapshot of the current position
+    ///
+    /// @return: current position snapshot
+    fn position(&self) -> PositionSnapshot;
 }

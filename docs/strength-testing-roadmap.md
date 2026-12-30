@@ -27,20 +27,18 @@ using them.
 | Unit and integration tests | Available | `cargo test --workspace --lib --tests` exercises the workspace, including search and engine behavior. |
 | Move-generation validation | Available | The `chess-kit-perft` crate has smoke and larger perft fixture suites. |
 | UCI position setup | Available | `position startpos`, `position fen`, and move histories are supported. |
-| UCI search limits | Parsed, not enforced | Clock, increment, node, and move-time values are parsed, but [`UciAdapter::search`](../crates/comm/src/uci/adapter.rs) forwards only a depth to the engine. |
+| UCI search limits | Partial | [`UciAdapter::search`](../crates/comm/src/uci/adapter.rs) forwards depth, clocks, increments and move time. Node budgets remain unenforced. |
 | Interruptible search | Not available | Search is synchronous; `stop` and `ponderhit` cannot interrupt it. |
 | Runtime resource options | Not available | Hash is fixed at 1024 MB in [`src/main.rs`](../src/main.rs); there is no `setoption` support or thread option. |
 | Engine benchmark fingerprint | Not available | Collection microbenchmarks and timed perft runs exist, but there is no deterministic engine `bench` command. |
 | Opening suite | Not available | No versioned PGN/EPD opening set is stored or fetched by repository tooling. |
 | Match automation | Documentation only | The current [SPRT guide](sprt.md) describes manual cutechess-cli use. |
-| Continuous integration | Not available | There is no checked-in CI workflow for correctness, benchmark, or match tests. |
+| Continuous integration | Partial | [CI](../.github/workflows/ci.yml) runs lint and perft smoke tests. Benchmark and match automation are still pending. |
 | Toolchain reproducibility | Not available | The workspace uses Rust edition 2024, which requires Rust 1.85 or newer, but no minimum or pinned toolchain is declared. |
 
-The immediate implication is important: chess-kit can be used to test whether
-a match runner and the UCI process complete games, but clock-based results are
-not representative measurements of strength yet. An engine that always
-searches to the fallback depth is not competing under the time control supplied
-by the runner.
+Use clock-based games to check that the runner and engine complete games.
+Before treating results as strength measurements, verify time losses and
+interruption behavior against the playable/UCI gate below.
 
 ## Testing policy for incremental changes
 

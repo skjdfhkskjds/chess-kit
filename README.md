@@ -24,6 +24,7 @@
 - [primitives](crates/primitives): core types used as the building blocks for other modules
 - [search](crates/search): chess position search algorithms
 - [transposition](crates/transposition): transposition table support
+- [tui](crates/tui): interactive terminal client for UCI engines
 
 ## Architecture
 
@@ -36,22 +37,26 @@ points are thin presentation adapters over that API:
   responses
 - **Interactive CLI** (`cargo run --example game`): prompts, board display, and
   human move UX over the same API
+- **Interactive TUI** (`cargo run -p chess-kit-tui`): plays as White against
+  automatic fixed-depth-6 replies from the workspace engine or another local
+  UCI executable; pass `-- --mode analysis` for the analysis board
 
 ## UCI
 
 The top-level binary is a minimal [UCI](https://backscattering.de/chess/uci/)
-engine backed by the current iterative-deepening search with a fixed target
-depth:
+engine backed by time-controlled iterative deepening:
 
 ```sh
 cargo run --release
 ```
 
-It accepts the UCI commands needed by common chess GUIs and match runners:
-`uci`, `isready`, `ucinewgame`, `position startpos`, `position fen`,
-clock-based `go`, `go depth`, `go nodes`, `go movetime`, `stop`, `ponderhit`,
-and `quit`. The current search is synchronous and only uses a positive
-`go depth` value; other searches fall back to depth 4.
+It supports the minimum command set needed by common chess GUIs and SPRT
+runners: `uci`, `isready`, `ucinewgame`, `position startpos`, `position fen`,
+clock-based `go`, `go movetime`, `go depth`, and `quit`. Clock searches allocate
+time for the side to move, deepen until that deadline, and return the last fully
+completed iteration. An explicit depth is a maximum when combined with a time
+control. The synchronous protocol loop also parses `go nodes`, `stop`, and
+`ponderhit`, but does not yet interrupt a running search from a later command.
 
 See the [strength-testing roadmap](docs/strength-testing-roadmap.md) for the
 capabilities required before matches can measure Elo, and
@@ -76,6 +81,25 @@ You play White. Enter one move at a time in UCI notation, such as `e2e4` or
 `e7e8q`; enter `quit` to stop. This interactive façade is an example target and
 is not included in the library crates.
 
+### Play in the TUI
+
+Build the engine and launch the full-screen terminal interface:
+
+```sh
+cargo build
+cargo run -p chess-kit-tui
+```
+
+You play White and the engine replies automatically at a fixed search depth of
+6. To move either side and control analysis manually, use:
+
+```sh
+cargo run -p chess-kit-tui -- --mode analysis
+```
+
+See the [TUI README](crates/tui/README.md) for controls, custom engine paths,
+and current limitations.
+
 ## Testing
 
 Run the workspace's normal unit and integration tests with:
@@ -90,6 +114,16 @@ Perft correctness lives with the `perft` crate:
 ```sh
 cargo test -p chess-kit-perft --release --test perft_smoke
 ```
+
+Each position/depth pair is an independent integration test. Cargo runs the
+cases in parallel by default, reports failures separately, and permits a single
+case to be selected by name:
+
+```sh
+cargo test -p chess-kit-perft --release --test perft_smoke psqt::case_032 -- --exact
+```
+
+Pass `--test-threads=1` after `--` when a serialized run is useful for profiling.
 
 The larger, normally ignored perft suite provides deeper regression coverage
 and performance observations:

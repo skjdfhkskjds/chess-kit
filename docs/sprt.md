@@ -11,11 +11,11 @@ phase gates, and the policy for choosing a test.
 **Clock-based matches are framework checks, not representative strength tests
 yet.**
 
-The UCI parser accepts clock, increment, node, and move-time limits, but
-[`UciAdapter::search`](../crates/comm/src/uci/adapter.rs) currently passes only
-`depth` to synchronous engine search. `stop` cannot interrupt that search.
-Consequently, a runner command with `tc=10+0.1` still makes chess-kit search to
-its fallback depth rather than manage the supplied clock.
+[`UciAdapter::search`](../crates/comm/src/uci/adapter.rs) forwards depth,
+clocks, increments and move-time limits to iterative deepening. The engine
+returns the last completed iteration at its deadline. Node limits are still
+parsed without enforcement, and the synchronous loop cannot process `stop`
+during a search.
 
 The current binary can be used for short protocol and legal-game smoke checks.
 Do not report Elo or accept an SPRT result until the playable/UCI gate in the
