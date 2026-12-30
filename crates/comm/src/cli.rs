@@ -1,5 +1,3 @@
-//! Human-oriented interactive command-line adapter.
-
 use std::fmt::Display;
 use std::io::{self, BufRead, Write};
 use std::str::FromStr;

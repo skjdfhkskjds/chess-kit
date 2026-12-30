@@ -1,5 +1,3 @@
-//! Typed Universal Chess Interface wire messages.
-
 mod command;
 mod message;
 mod parser;
