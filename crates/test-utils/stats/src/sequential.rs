@@ -185,7 +185,10 @@ mod tests {
 
 #[cfg(test)]
 mod calibration_tests {
+    use std::array::from_fn;
+
     use super::*;
+    use crate::SplitMix64;
 
     fn config() -> SequentialConfig {
         SequentialConfig {
@@ -263,7 +266,7 @@ mod calibration_tests {
             .skip(1)
         {
             let fields: Vec<&str> = line.split(',').collect();
-            let counts = std::array::from_fn(|i| fields[i].parse::<u64>().unwrap());
+            let counts = from_fn(|i| fields[i].parse::<u64>().unwrap());
             let elo0 = fields[5].parse().unwrap();
             let elo1 = fields[6].parse().unwrap();
             let reference = fields[7].parse::<f64>().unwrap();
@@ -275,7 +278,7 @@ mod calibration_tests {
     fn simulate(elo: f64, elo1: f64, cap: u64, runs: u64, draw: f64) -> [u64; 3] {
         let mean = expected(elo);
         let win = mean - draw * 0.5;
-        let mut rng = crate::SplitMix64(0x51e7);
+        let mut rng = SplitMix64(0x51e7);
         let mut outcomes = [0; 3];
         for _ in 0..runs {
             let mut test = DefaultSequentialTest::new(SequentialConfig {
@@ -285,7 +288,7 @@ mod calibration_tests {
             })
             .unwrap();
             loop {
-                let pair = std::array::from_fn::<_, 2, _>(|_| {
+                let pair = from_fn::<_, 2, _>(|_| {
                     let x = (rng.next() >> 11) as f64 / ((1u64 << 53) as f64);
                     if x < win {
                         Outcome::Win

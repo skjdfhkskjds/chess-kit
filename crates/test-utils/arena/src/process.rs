@@ -160,18 +160,21 @@ mod tests {
 
 #[cfg(all(test, unix))]
 mod process_tests {
+    use std::env;
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::process;
     use std::sync::atomic::Ordering;
 
     use super::*;
 
     #[test]
     fn launches_timed_and_depth_players_with_promotion_and_diagnostics() {
-        let root = std::env::temp_dir().join(format!("kit-process-player-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
+        let root = env::temp_dir().join(format!("kit-process-player-{}", process::id()));
+        fs::create_dir_all(&root).unwrap();
         let binary = root.join("engine");
-        std::fs::write(&binary, "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'option name Hash type spin default 1 min 1 max 64'; echo uciok;;\nisready) echo readyok;;\ngo*) echo diagnostic >&2; echo 'bestmove a7a8q';;\nquit) exit;;\nesac\ndone\n").unwrap();
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&binary, "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'option name Hash type spin default 1 min 1 max 64'; echo uciok;;\nisready) echo readyok;;\ngo*) echo diagnostic >&2; echo 'bestmove a7a8q';;\nquit) exit;;\nesac\ndone\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
         let signal = Arc::new(AtomicBool::new(false));
         let log = root.join("stderr.log");
         let mut player = UciPlayer::new(
@@ -207,13 +210,9 @@ mod process_tests {
         );
         player.finish().unwrap();
         drop(player);
-        assert!(
-            std::fs::read_to_string(&log)
-                .unwrap()
-                .contains("diagnostic")
-        );
+        assert!(fs::read_to_string(&log).unwrap().contains("diagnostic"));
         let failed = root.join("startup.log");
-        std::fs::write(&binary, "#!/bin/sh\necho startup-failure >&2\nexit 1\n").unwrap();
+        fs::write(&binary, "#!/bin/sh\necho startup-failure >&2\nexit 1\n").unwrap();
         assert!(
             UciPlayer::new(
                 &binary,
@@ -226,12 +225,12 @@ mod process_tests {
             .is_err()
         );
         assert!(
-            std::fs::read_to_string(failed)
+            fs::read_to_string(failed)
                 .unwrap()
                 .contains("startup-failure")
         );
         signal.store(true, Ordering::Release);
         assert!(UciPlayer::new(&binary, 1, "fake", signal, &log, Duration::from_secs(1)).is_err());
-        std::fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 }

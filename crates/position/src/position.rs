@@ -1,5 +1,5 @@
 use crate::setup::Setup;
-use crate::{History, PositionState, PositionView};
+use crate::{History, PositionHistory, PositionState, PositionView};
 use chess_kit_attack_table::AttackTable;
 use chess_kit_primitives::{Bitboard, Pieces, Side, Sides, Square, ZobristTable, call_as};
 use std::marker::PhantomData;
@@ -148,7 +148,7 @@ impl<AT: AttackTable> From<Setup> for DefaultPosition<AT> {
     }
 }
 
-impl<AT: AttackTable> crate::PositionHistory for DefaultPosition<AT> {
+impl<AT: AttackTable> PositionHistory for DefaultPosition<AT> {
     /// @impl: PositionHistory::fifty_move_claim_available
     fn fifty_move_claim_available(&self) -> bool {
         self.is_draw_by_fifty_moves()

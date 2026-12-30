@@ -1,3 +1,5 @@
+use std::env::{self, VarError};
+
 use chess_kit::comm::uci::UciAdapter;
 use chess_kit::engine::{DefaultEngine, EngineConfig};
 use chess_kit::primitives::SearchDepth;
@@ -21,9 +23,9 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Launchers can avoid allocating the full default table before UCI negotiation.
-    let size = match std::env::var("CHESS_KIT_HASH_MB") {
+    let size = match env::var("CHESS_KIT_HASH_MB") {
         Ok(value) => value.parse::<usize>()?,
-        Err(std::env::VarError::NotPresent) => UCI_TRANSPOSITION_TABLE_SIZE_MB,
+        Err(VarError::NotPresent) => UCI_TRANSPOSITION_TABLE_SIZE_MB,
         Err(error) => return Err(error.into()),
     };
     if !(1..=4096).contains(&size) {

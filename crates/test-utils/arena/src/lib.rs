@@ -5,6 +5,7 @@ mod process;
 mod uci;
 mod workers;
 
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use chess_kit_attack_table::DefaultAttackTable;
@@ -14,7 +15,8 @@ use chess_kit_position::{
     PositionView, Setup,
 };
 use chess_kit_primitives::{
-    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, Side, Sides, Square, White,
+    Bitboard, Black, Castling, Move, MoveList, MoveType, Pieces, SearchDepth, Side, Sides, Square,
+    White,
 };
 
 pub use game::EnginePlayer;
@@ -61,7 +63,7 @@ pub trait PairExecutor {
     fn execute<T, R, W, C, S>(
         inputs: &[T],
         workers: usize,
-        cancellation: &std::sync::atomic::AtomicBool,
+        cancellation: &AtomicBool,
         work: W,
         consume: C,
         surplus: S,
@@ -103,7 +105,7 @@ pub struct ScheduledGame {
     pub opening_index: usize,
     pub opening: Opening,
     pub candidate_white: bool,
-    pub depth: chess_kit_primitives::SearchDepth,
+    pub depth: SearchDepth,
 }
 
 /// `OpeningSchedule` validates disjoint suites and returns complete pairs.
@@ -124,7 +126,7 @@ pub trait OpeningSchedule {
         reserved: &[Opening],
         games: usize,
         seed: u64,
-        depth: chess_kit_primitives::SearchDepth,
+        depth: SearchDepth,
     ) -> Result<Vec<ScheduledGame>, String>;
 }
 
@@ -143,21 +145,22 @@ pub trait Player {
 
     /// `choose_timed` applies remaining time and increment to a search.
     ///
-    /// @param: _fen - base position
-    /// @param: _history - complete move history
-    /// @param: _depth - search cap
-    /// @param: _remaining - White and Black clocks in that order
-    /// @param: _increment - credited after a timely reply
+    /// @param: fen - base position
+    /// @param: history - complete move history
+    /// @param: depth - search cap
+    /// @param: remaining - White and Black clocks in that order
+    /// @param: increment - credited after a timely reply
     /// @return: reply or an explicit unsupported error
     /// @side-effects: setup and search consume the moving player's clock
     fn choose_timed(
         &mut self,
-        _fen: &str,
-        _history: &[Move],
-        _depth: chess_kit_primitives::SearchDepth,
-        _remaining: [std::time::Duration; 2],
-        _increment: std::time::Duration,
+        fen: &str,
+        history: &[Move],
+        depth: SearchDepth,
+        remaining: [Duration; 2],
+        increment: Duration,
     ) -> Result<PlayerReply, String> {
+        let _ = (fen, history, depth, remaining, increment);
         Err("timed search unsupported".into())
     }
 
@@ -182,8 +185,8 @@ pub trait Player {
     fn choose(
         &mut self,
         fen: &str,
-        history: &[chess_kit_primitives::Move],
-        depth: chess_kit_primitives::SearchDepth,
+        history: &[Move],
+        depth: SearchDepth,
     ) -> Result<PlayerReply, String>;
 }
 

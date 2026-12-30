@@ -1,5 +1,7 @@
+use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{self, Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -14,12 +16,12 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
+        let root = env::temp_dir().join(format!(
             "kit-experiment-{}-{}",
-            std::process::id(),
+            process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::create_dir(&root).unwrap();
+        fs::create_dir(&root).unwrap();
         Self {
             profile: root.join("profile.json"),
             run: root.join("run"),
@@ -29,12 +31,12 @@ impl Fixture {
 
     pub fn configure(&self, edit: impl FnOnce(&mut Value)) {
         let mut profile: Value = serde_json::from_slice(
-            &std::fs::read(repository().join("benchmarks/profiles/smoke.json")).unwrap(),
+            &fs::read(repository().join("benchmarks/profiles/smoke.json")).unwrap(),
         )
         .unwrap();
         profile["games"] = 2.into();
         edit(&mut profile);
-        std::fs::write(&self.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+        fs::write(&self.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
     }
 
     pub fn run(&self) -> Output {
@@ -52,7 +54,7 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
+        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -325,7 +326,7 @@ impl UciProcess {
         self.drained
             .recv_timeout(Duration::from_millis(500))
             .map_err(|_| "engine stderr did not close")?;
-        std::fs::File::create_new(path)
+        File::create_new(path)
             .and_then(|mut file| file.write_all(&self.stderr_log()))
             .map_err(|e| e.to_string())
     }
@@ -354,14 +355,19 @@ impl Drop for UciProcess {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::*;
+    use std::env;
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::process;
+
+    use super::*;
 
     #[test]
     fn fake_engine_negotiates_replies_and_is_reaped() {
-        let path = std::env::temp_dir().join(format!("kit-uci-{}", std::process::id()));
-        std::fs::write(&path, "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'option name Hash type spin default 1 min 1 max 64'; echo uciok;;\nisready) echo readyok;;\ngo*) echo 'bestmove e2e4';;\nquit) exit;;\nesac\ndone\n").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let path = env::temp_dir().join(format!("kit-uci-{}", process::id()));
+        fs::write(&path, "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'option name Hash type spin default 1 min 1 max 64'; echo uciok;;\nisready) echo readyok;;\ngo*) echo 'bestmove e2e4';;\nquit) exit;;\nesac\ndone\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         let mut engine = UciProcess::launch(&path, 4, Duration::from_secs(1)).unwrap();
         engine.new_game().unwrap();
         assert_eq!(
@@ -372,16 +378,16 @@ mod tests {
         );
         assert!(UciProcess::launch(&path, 128, Duration::from_secs(1)).is_err());
         drop(engine);
-        std::fs::remove_file(path).unwrap();
+        fs::remove_file(path).unwrap();
     }
 
-    fn fake(name: &str, reply: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("kit-uci-{}-{name}", std::process::id()));
+    fn fake(name: &str, reply: &str) -> PathBuf {
+        let path = env::temp_dir().join(format!("kit-uci-{}-{name}", process::id()));
         let script = format!(
             "#!/bin/sh\nwhile IFS= read -r line; do\ncase \"$line\" in\nuci) echo 'option name Hash type spin min 1 max 64'; echo uciok;;\nisready) echo readyok;;\ngo*) {reply};;\nquit) exit;;\nesac\ndone\n"
         );
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(&path, script).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         path
     }
 
@@ -405,7 +411,7 @@ mod tests {
                     .is_err()
             );
             drop(engine);
-            std::fs::remove_file(path).unwrap();
+            fs::remove_file(path).unwrap();
         }
         let path = fake("cancel", ":");
         let mut engine = UciProcess::launch(&path, 1, Duration::from_secs(1)).unwrap();
@@ -426,7 +432,7 @@ mod tests {
                 .contains("cancelled")
         );
         drop(engine);
-        std::fs::remove_file(path).unwrap();
+        fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -441,11 +447,11 @@ mod tests {
             .unwrap();
         assert!(engine.stderr_log().len() <= 16384);
         drop(engine);
-        std::fs::write(&path, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
+        fs::write(&path, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
         let start = Instant::now();
         assert!(UciProcess::launch(&path, 1, Duration::from_millis(20)).is_err());
         assert!(start.elapsed() < Duration::from_secs(1));
-        std::fs::remove_file(path).unwrap();
+        fs::remove_file(path).unwrap();
     }
     #[test]
     fn unresponsive_stdin_cannot_block_caller_past_deadline() {
@@ -463,6 +469,6 @@ mod tests {
         );
         assert!(start.elapsed() < Duration::from_secs(1));
         drop(engine);
-        std::fs::remove_file(path).unwrap();
+        fs::remove_file(path).unwrap();
     }
 }
