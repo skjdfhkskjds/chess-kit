@@ -1,4 +1,5 @@
 mod game;
+mod openings;
 
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
@@ -14,6 +15,54 @@ use chess_kit_primitives::{
 pub use game::EnginePlayer;
 
 pub use game::{GameFailure, GameRecord, PlayerReply, PlyRecord, play_game, replay_game};
+
+pub use openings::DefaultOpeningSchedule;
+pub use openings::parse_openings;
+pub use openings::write_schedule;
+
+/// `Opening` retains the source base and complete legal move prefix.
+///
+/// @type
+#[derive(Clone, Debug)]
+pub struct Opening {
+    pub id: String,
+    pub fen: String,
+    pub moves: Vec<Move>,
+}
+
+/// `ScheduledGame` records the realized order and both color assignments.
+///
+/// @type
+#[derive(Clone, Debug)]
+pub struct ScheduledGame {
+    pub pair_id: u64,
+    pub opening_index: usize,
+    pub opening: Opening,
+    pub candidate_white: bool,
+    pub depth: SearchDepth,
+}
+
+/// `OpeningSchedule` validates disjoint suites and returns complete pairs.
+///
+/// @trait
+pub trait OpeningSchedule {
+    /// `schedule` uses a pinned SplitMix64 Fisher-Yates shuffle.
+    ///
+    /// @param: development - unique positions available for sampling
+    /// @param: reserved - disjoint positions excluded from development play
+    /// @param: games - positive even game count, within the development capacity
+    /// @param: seed - reproducible shuffle seed
+    /// @param: depth - identical search depth for both colors
+    /// @return: realized order, or an error for invalid suites or game count
+    fn schedule(
+        &self,
+        development: &[Opening],
+        reserved: &[Opening],
+        games: usize,
+        seed: u64,
+        depth: SearchDepth,
+    ) -> Result<Vec<ScheduledGame>, String>;
+}
 
 /// `Player` supplies moves for a complete authoritative history.
 /// Local players are trusted and cannot be forcibly interrupted.
