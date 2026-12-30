@@ -57,6 +57,11 @@ pub trait Engine {
 
     /// `search_nodes` requests a strict positive node budget. Engines without
     /// this capability report an error instead of ignoring the constraint.
+    ///
+    /// @param: _limits - additional depth and time constraints
+    /// @param: _budget - cumulative node limit across all iterations
+    /// @return: legal fallback or completed result, or a capability error
+    /// @side-effects: may modify search state and the transposition table
     fn search_nodes(
         &mut self,
         _limits: &SearchLimits,
@@ -85,6 +90,10 @@ pub trait PositionProvider {
 }
 
 /// `NodeSearchOutcome` retains optional completed-iteration metadata.
+/// The best move can be a legal fallback when no iteration completed.
+/// Nodes and elapsed time include work from interrupted iterations.
+///
+/// @type
 #[derive(Clone, Debug)]
 pub struct NodeSearchOutcome {
     pub best_move: Option<Move>,
