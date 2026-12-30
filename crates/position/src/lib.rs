@@ -222,3 +222,19 @@ chess_kit_primitives::define_sides! {
         QUEENSIDE_ROOK_INTERMEDIATE as queenside_rook_intermediate => (Square::B1, Square::B8),
     }
 }
+
+/// `PositionHistory` supports adjudication by a caller tracking its own repetitions.
+///
+/// @trait
+pub trait PositionHistory {
+    /// `fifty_move_claim_available` checks the halfmove clock only.
+    ///
+    /// @return: true at 100 or more halfmoves since the last pawn move or capture
+    fn fifty_move_claim_available(&self) -> bool;
+
+    /// `forget_history` keeps only the current position state.
+    ///
+    /// @return: void
+    /// @side-effects: discards undo and prior repetition history, preserving clocks
+    fn forget_history(&mut self);
+}

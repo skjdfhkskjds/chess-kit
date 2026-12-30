@@ -184,6 +184,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chess-kit-arena"
+version = "0.1.0"
+dependencies = [
+ "chess-kit-attack-table",
+ "chess-kit-movegen",
+ "chess-kit-position",
+ "chess-kit-primitives",
+]
+
+[[package]]
 name = "chess-kit-attack-table"
 version = "0.1.0"
 dependencies = [
