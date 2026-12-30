@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use chess_kit_engine::{Engine, NodeSearchOutcome, PositionBase, SearchLimits};
 use chess_kit_primitives::{Move, SearchDepth, Sides};
 
@@ -13,8 +15,8 @@ impl<E: Engine> Player for EnginePlayer<E> {
         fen: &str,
         history: &[Move],
         depth: SearchDepth,
-        remaining: [std::time::Duration; 2],
-        increment: std::time::Duration,
+        remaining: [Duration; 2],
+        increment: Duration,
     ) -> Result<PlayerReply, String> {
         self.0
             .set_position(PositionBase::Fen(fen.into()), history)
@@ -293,6 +295,8 @@ mod tests {
 
 #[cfg(test)]
 mod integration_tests {
+    use std::time::Duration;
+
     use chess_kit_engine::{DefaultEngine, EngineConfig};
     use chess_kit_primitives::Square;
 

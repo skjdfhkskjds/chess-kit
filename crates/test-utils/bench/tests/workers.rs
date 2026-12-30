@@ -1,5 +1,7 @@
 mod common;
 
+use std::fs;
+
 use serde_json::{Value, json};
 
 use common::{Fixture, summary};
@@ -32,7 +34,7 @@ fn parallel_crossing_preserves_the_serial_prefix_and_seals_surplus() {
         assert_eq!(report, summary(&fixture.replay()));
         let moves = [0, 1].map(|i| {
             let game: Value = serde_json::from_slice(
-                &std::fs::read(fixture.run.join(format!("game-{i}.json"))).unwrap(),
+                &fs::read(fixture.run.join(format!("game-{i}.json"))).unwrap(),
             )
             .unwrap();
             game["moves"].clone()
@@ -42,7 +44,7 @@ fn parallel_crossing_preserves_the_serial_prefix_and_seals_surplus() {
         } else {
             assert_eq!(serial, Some((report, moves)));
             assert!(!fixture.run.join("game-2.json").exists());
-            std::fs::remove_file(fixture.run.join("excluded-2.json")).unwrap();
+            fs::remove_file(fixture.run.join("excluded-2.json")).unwrap();
             assert!(!fixture.replay().status.success());
         }
     }

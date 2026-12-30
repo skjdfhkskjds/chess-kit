@@ -114,19 +114,23 @@ pub fn register(
 #[cfg(test)]
 mod tests {
     use std::env;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::process;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
-    struct Temporary(std::path::PathBuf);
+    struct Temporary(PathBuf);
 
     impl Temporary {
         fn new() -> Self {
             let path = env::temp_dir().join(format!(
                 "kit-baseline-{}-{}",
-                std::process::id(),
+                process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
@@ -186,8 +190,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn preserves_executable_permissions() {
-        use std::os::unix::fs::PermissionsExt;
-
         let temp = Temporary::new();
         let binary = temp.0.join("engine");
         fs::write(&binary, b"executable").unwrap();

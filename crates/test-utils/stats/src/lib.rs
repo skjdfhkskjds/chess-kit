@@ -237,6 +237,8 @@ impl SplitMix64 {
 mod tests {
     use super::*;
 
+    use Outcome::{Draw, Loss, Win};
+
     fn sample(p: &[[Outcome; 2]]) -> DefaultPairedStats {
         let mut s = DefaultPairedStats::default();
         for (i, p) in p.iter().enumerate() {
@@ -261,7 +263,6 @@ mod tests {
 
     #[test]
     fn pairing_changes_interval() {
-        use Outcome::{Loss, Win};
         let a = sample(&[[Win, Loss], [Loss, Win]])
             .estimate(42, 1000)
             .unwrap();
@@ -294,8 +295,6 @@ mod tests {
 
     #[test]
     fn whole_pair_percentiles_match_exhaustive_reference() {
-        use Outcome::{Draw, Loss, Win};
-
         // Enumerating all 5^5 ordered resamples of [0, 1, 2, 3, 4] gives
         // nearest-rank bounds of 4 and 16 quarter-points out of 20.
         let pairs = [

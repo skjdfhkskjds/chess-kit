@@ -8,6 +8,7 @@ use std::fs;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::result::Result as StdResult;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -20,13 +21,17 @@ use chess_kit_arena::{
 use chess_kit_bench::{BUILD, cpu_model, file_digest};
 use chess_kit_primitives::SearchDepth;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use signal_hook::{
+    consts::{SIGINT, SIGTERM},
+    flag,
+};
 
 use crate::analysis::Analysis;
 use crate::store::{load, save};
 
-type Result<T> = std::result::Result<T, String>;
+type Result<T> = StdResult<T, String>;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]
@@ -166,8 +171,8 @@ fn run(profile: Profile, dir: &Path, comparison: Option<history::Comparison>) ->
 
     let mut analysis = Analysis::new(&manifest.profile)?;
     let cancelled = Arc::new(AtomicBool::new(false));
-    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
-        signal_hook::flag::register(signal, cancelled.clone()).map_err(|e| e.to_string())?;
+    for signal in [SIGINT, SIGTERM] {
+        flag::register(signal, cancelled.clone()).map_err(|e| e.to_string())?;
     }
     let pairs = games.chunks_exact(2).collect::<Vec<_>>();
     let report = DefaultPairExecutor::execute(
@@ -183,7 +188,7 @@ fn run(profile: Profile, dir: &Path, comparison: Option<history::Comparison>) ->
     )?;
     save(
         &dir.join("workers.json"),
-        &serde_json::json!({
+        &json!({
             "consumed": report.consumed,
             "dispatched": report.dispatched,
             "excluded": report.excluded,

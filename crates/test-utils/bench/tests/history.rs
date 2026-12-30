@@ -1,9 +1,10 @@
 #![cfg(unix)]
 
+use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{self, Command, Output};
 
 use chess_kit_bench::{file_digest, register};
 use serde_json::{Value, json};
@@ -28,7 +29,7 @@ fn success(output: Output) -> Value {
 
 #[test]
 fn history_checks_binaries_conditions_and_raw_records() {
-    let root = std::env::temp_dir().join(format!("kit-comparison-{}", std::process::id()));
+    let root = env::temp_dir().join(format!("kit-comparison-{}", process::id()));
     fs::create_dir(&root).unwrap();
     let engine = root.join("engine");
     fs::write(

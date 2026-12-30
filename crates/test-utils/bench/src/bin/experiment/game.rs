@@ -4,10 +4,14 @@ use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
 
 use chess_kit_arena::{
-    GameRecord, GameReferee, Player, PlayerReply, PlyRecord, Referee, ScheduledGame, Termination,
-    play_game, replay_game,
+    ClockControl, ClockEvidence, GameFailure, GameRecord, GameReferee, Player, PlayerReply,
+    PlyRecord, Referee, ScheduledGame, Termination, TimedGame, UciPlayer, play_game, play_timed,
+    replay_game, replay_timed,
 };
-use chess_kit_engine::{Engine, EngineConfig, EngineSession, PositionBase, SearchLimits};
+use chess_kit_bench::file_digest;
+use chess_kit_engine::{
+    Engine, EngineConfig, EngineSession, NodeSearchOutcome, PositionBase, SearchLimits,
+};
 use chess_kit_eval::{NoOpEvalState, PSQTEvalState};
 use chess_kit_primitives::{Move, SearchDepth, Sides};
 use chess_kit_stats::Outcome;
@@ -84,7 +88,7 @@ impl<E: Engine> Player for Local<E> {
 
 pub(super) fn verify(kind: &Evaluator) -> Result<()> {
     if let Evaluator::Process { binary, sha256 } = kind {
-        let actual = chess_kit_bench::file_digest(binary).map_err(|e| e.to_string())?;
+        let actual = file_digest(binary).map_err(|e| e.to_string())?;
         if actual != *sha256 {
             return Err(format!(
                 "executable digest mismatch for {}",
@@ -107,7 +111,7 @@ fn player(
     match kind {
         Evaluator::Process { binary, .. } => {
             verify(kind)?;
-            Ok(Box::new(chess_kit_arena::UciPlayer::new(
+            Ok(Box::new(UciPlayer::new(
                 binary,
                 p.hash_mb,
                 id,
@@ -138,9 +142,9 @@ struct Measurement {
     score: Option<i32>,
 }
 
-impl From<&chess_kit_engine::NodeSearchOutcome> for Measurement {
+impl From<&NodeSearchOutcome> for Measurement {
     /// @impl: From::from
-    fn from(search: &chess_kit_engine::NodeSearchOutcome) -> Self {
+    fn from(search: &NodeSearchOutcome) -> Self {
         Self {
             nodes: search.nodes,
             elapsed_ns: search.elapsed.as_nanos(),
@@ -252,7 +256,7 @@ impl RawGame {
             let mut evidence = Vec::new();
             for (i, (before, elapsed)) in self.clocks.iter().enumerate() {
                 let mv = plies.get(i).map(|p| p.mv);
-                evidence.push(chess_kit_arena::ClockEvidence {
+                evidence.push(ClockEvidence {
                     side: r.turn(),
                     before: before.map(Duration::from_nanos),
                     elapsed: Duration::from_nanos(*elapsed),
@@ -274,8 +278,8 @@ impl RawGame {
             if self.termination != expected {
                 return Err("termination mismatch".into());
             }
-            let timed = chess_kit_arena::TimedGame {
-                control: chess_kit_arena::ClockControl {
+            let timed = TimedGame {
+                control: ClockControl {
                     initial: Duration::from_millis(initial),
                     increment: Duration::from_millis(p.increment_ms),
                 },
@@ -292,7 +296,7 @@ impl RawGame {
                 flagged: self.flagged.then_some(r.turn()),
                 winner,
             };
-            chess_kit_arena::replay_timed(&timed)?;
+            replay_timed(&timed)?;
             return Ok(outcome(winner, game.candidate_white));
         } else if self.flagged || !self.clocks.is_empty() {
             return Err("unexpected clocks".into());
@@ -357,14 +361,14 @@ fn play_session(
     black: &mut dyn Player,
 ) -> Result<RawGame> {
     if let Some(initial) = p.clock_ms {
-        let timed = chess_kit_arena::play_timed(
+        let timed = play_timed(
             white,
             black,
             &game.opening.fen,
             &game.opening.moves,
             game.depth,
             p.maximum_plies,
-            chess_kit_arena::ClockControl {
+            ClockControl {
                 initial: Duration::from_millis(initial),
                 increment: Duration::from_millis(p.increment_ms),
             },
@@ -373,7 +377,7 @@ fn play_session(
             write_failure(dir, game, &failure)?;
             Err(failure.reason)
         })?;
-        chess_kit_arena::replay_timed(&timed)?;
+        replay_timed(&timed)?;
         let mut raw = RawGame::record(game, &timed.record);
         raw.clocks = timed
             .clocks
@@ -411,11 +415,7 @@ fn play_session(
     }
 }
 
-fn write_failure(
-    dir: &Path,
-    game: &ScheduledGame,
-    failure: &chess_kit_arena::GameFailure,
-) -> Result<()> {
+fn write_failure(dir: &Path, game: &ScheduledGame, failure: &GameFailure) -> Result<()> {
     store::save(
         &dir.join(format!("failure-{}.json", game.pair_id)),
         &json!({

@@ -5,7 +5,7 @@ mod quiescence;
 pub mod types;
 
 pub use iterative_deepening::{
-    BoundedSearchResult, NodeLimits, iterative_deepening, iterative_deepening_bounded,
+    BoundedSearchResult, SearchLimits, iterative_deepening, iterative_deepening_bounded,
     iterative_deepening_until,
 };
 pub use negamax::Negamax;

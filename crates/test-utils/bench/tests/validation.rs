@@ -1,6 +1,8 @@
 mod common;
 
-use serde_json::Value;
+use std::fs;
+
+use serde_json::{Value, json};
 
 use common::{Fixture, summary};
 
@@ -11,10 +13,10 @@ fn identical_engines_split_pairs_across_seeds() {
         fixture.configure(|profile| profile["seed"] = seed.into());
         let report = summary(&fixture.run());
         assert_eq!(report["score"], 0.5);
-        assert_eq!(report["pairs"], serde_json::json!([0, 0, 1, 0, 0]));
+        assert_eq!(report["pairs"], json!([0, 0, 1, 0, 0]));
         let game = |index| -> Value {
             serde_json::from_slice(
-                &std::fs::read(fixture.run.join(format!("game-{index}.json"))).unwrap(),
+                &fs::read(fixture.run.join(format!("game-{index}.json"))).unwrap(),
             )
             .unwrap()
         };

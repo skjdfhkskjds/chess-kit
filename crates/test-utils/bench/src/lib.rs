@@ -1,5 +1,7 @@
 mod registry;
 
+use std::env;
+use std::fs::{File, read_to_string};
 use std::io;
 use std::path::Path;
 use std::process::Command;
@@ -34,7 +36,7 @@ pub const BUILD: &str = concat!(
 /// @return: lowercase SHA-256 digest or I/O error
 pub fn file_digest(path: &Path) -> io::Result<String> {
     let mut digest = Sha256::new();
-    io::copy(&mut std::fs::File::open(path)?, &mut digest)?;
+    io::copy(&mut File::open(path)?, &mut digest)?;
     Ok(format!("{:x}", digest.finalize()))
 }
 
@@ -42,7 +44,7 @@ pub fn file_digest(path: &Path) -> io::Result<String> {
 ///
 /// @return: host CPU name or a diagnostic requiring explicit configuration
 pub fn cpu_model() -> Result<String, String> {
-    let configured = std::env::var("CHESS_KIT_CPU").ok();
+    let configured = env::var("CHESS_KIT_CPU").ok();
     let model = configured.or_else(|| {
         if cfg!(target_os = "macos") {
             let output = Command::new("/usr/sbin/sysctl")
@@ -54,7 +56,7 @@ pub fn cpu_model() -> Result<String, String> {
                 .success()
                 .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         } else {
-            std::fs::read_to_string("/proc/cpuinfo")
+            read_to_string("/proc/cpuinfo")
                 .ok()?
                 .lines()
                 .find_map(|line| {

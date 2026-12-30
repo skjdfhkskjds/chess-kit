@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::fs;
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use chess_kit_bench::{Baseline, file_digest, verify};
@@ -45,7 +47,7 @@ pub(super) fn compare(plan: &Path, dir: &Path) -> Result<Value> {
     profile.baseline = seat(&plan.anchor, &anchor);
     profile.candidate = seat(&plan.candidate, &candidate);
     // Release runs play the reserved suite and check it against development.
-    std::mem::swap(&mut profile.openings, &mut profile.reserved);
+    mem::swap(&mut profile.openings, &mut profile.reserved);
     run(
         profile,
         dir,
@@ -123,7 +125,7 @@ fn label(b: &Baseline) -> String {
 }
 
 pub(super) fn report(output: &Path, runs: &[String]) -> Result<Value> {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     let mut conditions = None;
     let mut markdown = String::from(
