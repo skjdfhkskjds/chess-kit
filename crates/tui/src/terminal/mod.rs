@@ -1,5 +1,3 @@
-//! Terminal configuration, input, and runtime lifecycle.
-
 mod config;
 mod event;
 mod runtime;

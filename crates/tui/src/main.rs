@@ -1,5 +1,3 @@
-//! `chess-kit-tui` binary composition root.
-
 use std::error::Error;
 
 use chess_kit_engine::{DefaultEngine, EngineConfig};
