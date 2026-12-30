@@ -1,4 +1,3 @@
-//! Authoritative game adjudication for local engine experiments.
 use chess_kit_attack_table::DefaultAttackTable;
 use chess_kit_movegen::{DefaultMoveGenerator, MoveGenerator};
 use chess_kit_position::{
@@ -53,6 +52,7 @@ pub struct Referee {
     moves: Vec<Move>,
     identities: Vec<(PositionSnapshot, Castling, Option<Square>)>,
 }
+
 impl Referee {
     /// `from_fen` validates the root and every opening move before accepting it.
     pub fn from_fen(fen: &str, opening: &[Move]) -> Result<Self, String> {
@@ -77,6 +77,7 @@ impl Referee {
                 return Err("inconsistent en passant target".into());
             }
         }
+
         let mut referee = Self {
             position: DefaultPosition::from(setup),
             moves: Vec::new(),
@@ -96,12 +97,14 @@ impl Referee {
         {
             return Err("illegal starting position".into());
         }
+
         referee.identities.push(referee.identity());
         for &mv in opening {
             referee.play(mv)?;
         }
         Ok(referee)
     }
+
     fn valid_material<S: Side>(&self, king: Square, queen_rook: Square, king_rook: Square) -> bool {
         let p = &self.position;
         let pawns = p.get_piece::<S>(Pieces::Pawn);
@@ -138,6 +141,7 @@ impl GameReferee for Referee {
             .generate_legal_moves(&self.position, &mut moves);
         moves
     }
+
     /// @impl: GameReferee::play
     fn play(&mut self, requested: Move) -> Result<(), String> {
         if self.termination().is_some() {
@@ -146,6 +150,7 @@ impl GameReferee for Referee {
         if self.moves.len() >= 10_000 {
             return Err("game exceeds referee safety limit".into());
         }
+
         let mv = self
             .legal_moves()
             .as_slice()
@@ -159,10 +164,12 @@ impl GameReferee for Referee {
         self.moves.push(mv);
         Ok(())
     }
+
     /// @impl: GameReferee::moves
     fn moves(&self) -> &[Move] {
         &self.moves
     }
+
     /// @impl: GameReferee::termination
     fn termination(&self) -> Option<Termination> {
         if self.legal_moves().as_slice().is_empty() {
@@ -184,6 +191,7 @@ impl GameReferee for Referee {
         if self.position.fifty_move_claim_available() {
             return Some(Termination::FiftyMoveRule);
         }
+
         // Recognize only proven cases. Two knights can participate in mate.
         let p = &self.position;
         let occupied = p.total_occupancy().count_ones();
@@ -209,9 +217,11 @@ impl GameReferee for Referee {
         None
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn distinguishes_possible_mate_from_forced_mate() {
         assert_eq!(
@@ -227,6 +237,7 @@ mod tests {
             Some(Termination::DeadMaterial)
         );
     }
+
     #[test]
     fn mate_precedes_clock_claim() {
         assert_eq!(
@@ -236,6 +247,7 @@ mod tests {
             Some(Termination::Checkmate)
         );
     }
+
     #[test]
     fn history_compaction_and_invalid_move_preserve_board() {
         let mut referee = Referee::from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1", &[]).unwrap();
@@ -258,6 +270,7 @@ mod tests {
             .unwrap();
         referee.play(mv).unwrap();
     }
+
     #[test]
     fn repetition_includes_opening_and_ignores_compacted_undo() {
         let mut referee = Referee::from_fen(
@@ -274,6 +287,7 @@ mod tests {
         }
         assert_eq!(referee.termination(), Some(Termination::Repetition));
     }
+
     #[test]
     fn dead_bishops_and_clock_claims() {
         assert_eq!(
@@ -343,6 +357,7 @@ mod tests {
                 .play(moves.as_slice()[(seed >> 32) as usize % moves.as_slice().len()])
                 .unwrap();
         }
+
         let replay = Referee::from_fen(fen, referee.moves()).unwrap();
         assert_eq!(referee.identity(), replay.identity());
         assert_eq!(referee.termination(), replay.termination());
