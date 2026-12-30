@@ -23,7 +23,7 @@
 - [position](crates/position): chess board and position representation
 - [primitives](crates/primitives): core types used as the building blocks for other modules
 - [search](crates/search): chess position search algorithms
-- [stats](crates/stats): fixed-sample relative Elo and paired opening intervals
+- [stats](crates/test-utils/stats): fixed-sample relative Elo and paired opening intervals
 - [transposition](crates/transposition): transposition table support
 - [tui](crates/tui): interactive terminal client for UCI engines
 
